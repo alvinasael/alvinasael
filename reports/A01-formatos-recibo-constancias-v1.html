@@ -1,0 +1,89 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Formatos de recibo y constancias (borrador v1)</title><style>@page{size:letter;margin:14mm}*{box-sizing:border-box}body{font:13px/1.45 system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:#1d2a24;margin:0;background:#eef1ee}
+.page{background:#fff;width:8.5in;min-height:11in;margin:16px auto;padding:.6in .65in;position:relative;page-break-after:always;box-shadow:0 1px 4px #0002}
+header{display:flex;gap:18px;align-items:center;border-bottom:3px solid #1f4d3a;padding-bottom:10px;margin-bottom:10px}.brand{font-size:20px;color:#1f4d3a;white-space:nowrap}.brand b{color:#2f7a57}
+h1{font-size:19px;margin:0;color:#1f4d3a}h2{font-size:14px;margin:16px 0 6px;color:#1f4d3a}.tt p{margin:2px 0 0;color:#5a6b63}
+.prov{display:flex;justify-content:space-between;gap:20px;color:#5a6b63;font-size:12px;margin-bottom:14px}.prov .line{min-width:220px}
+.grid{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:10px 12px;align-items:end;margin:10px 0}label{color:#5a6b63;font-size:12px;white-space:nowrap}
+.line{display:inline-block;border-bottom:1px solid #8a9a92;min-height:20px;min-width:120px;width:100%}.v{display:inline-block;border-bottom:1px solid #8a9a92;width:100%;font-family:"Bradley Hand","Segoe Print",cursive;color:#1a3fa0;font-size:15px;min-height:20px}
+.box{display:inline-flex;width:16px;height:16px;border:1.5px solid #1f4d3a;border-radius:3px;align-items:center;justify-content:center;font-size:12px;color:#1a3fa0;vertical-align:-3px;margin-right:6px}
+.opts div{margin:6px 0}table{width:100%;border-collapse:collapse;margin:8px 0}th{background:#e7efe9;color:#1f4d3a;text-align:left;font-size:12px;padding:6px}td{border-bottom:1px solid #d8e0db;padding:6px;vertical-align:middle}td.n{width:24px;color:#5a6b63}td.c{width:56px;text-align:center}td.d{width:130px}td small{color:#5a6b63}
+.note{background:#f6f8f6;border-left:3px solid #2f7a57;padding:8px 10px;color:#3c4b44;font-size:12px;margin:14px 0}.small{font-size:11px;color:#5a6b63;margin:2px 0}
+.sign{display:flex;gap:24px;margin-top:28px}.sign>div{flex:1}.sign small{display:block;color:#5a6b63;font-size:11px;margin-top:3px}
+.mark{position:absolute;top:14px;right:24px;background:#b3261e;color:#fff;font-weight:700;font-size:11px;padding:4px 8px;border-radius:4px}
+@media print{body{background:#fff}.page{margin:0;box-shadow:none;width:auto;min-height:auto;padding:0}}</style></head><body><section class="page"><header><div class="brand">Nutrición<b>.Health</b></div><div class="tt"><h1>Recibo de pago</h1><p>Constancia de pago. No contiene información clínica.</p></div></header>
+<div class="prov"><div>Nutrición.Health · Tel. 939-210-0022</div><div>Dirección: <span class="line"></span></div></div>
+<div class="grid">
+<label>Recibo núm.</label><span class="line"></span><label>Fecha de pago</label><span class="line"></span>
+<label>Recibido de</label><span class="line"></span><label></label><span></span>
+</div>
+<h2>Servicio</h2>
+<div class="opts">
+<div><span class="box"></span> Programa grupal de educación en diabetes (8 clases)</div>
+<div><span class="box"></span> Consulta individual de nutrición: inicial</div>
+<div><span class="box"></span> Consulta individual de nutrición: seguimiento</div>
+<div><span class="box"></span> Otro: <span class="line"></span></div>
+</div>
+<div class="grid">
+<label>Monto pagado</label><span class="line"></span><label>Método de pago</label><span class="line"></span>
+</div>
+<p class="note">Nutrición.Health no factura a planes médicos ni a Medicare. Este recibo no garantiza reembolso.</p>
+<div class="sign"><div><span class="line"></span><small>Firma de quien recibe el pago</small></div><div><span class="line"></span><small>Nombre</small></div></div>
+</section><section class="page"><header><div class="brand">Nutrición<b>.Health</b></div><div class="tt"><h1>Constancia de participación · Programa grupal</h1><p>Ciclo 1 · 8 clases de 60 minutos por Zoom</p></div></header>
+<div class="prov"><div>Nutrición.Health · Tel. 939-210-0022</div><div>Dirección: <span class="line"></span></div></div>
+<div class="grid">
+<label>Participante</label><span class="line"></span><label>Grupo / ciclo</label><span class="line"></span>
+</div>
+<table><thead><tr><th>#</th><th>Clase</th><th>Asistió</th><th>Fecha</th></tr></thead><tbody><tr><td class="n">1</td><td><b>Tu porqué, tu primer paso</b><br><small>Qué es la diabetes y por qué todavía estás a tiempo</small></td><td class="c"><span class="box"></span></td><td class="d"><span class="line"></span></td></tr><tr><td class="n">2</td><td><b>Lo que pasa por dentro</b><br><small>Cómo tu cuerpo convierte la comida en energía</small></td><td class="c"><span class="box"></span></td><td class="d"><span class="line"></span></td></tr><tr><td class="n">3</td><td><b>Más allá del plato</b><br><small>Cómo el estrés, el sueño y los catarros mueven tu azúcar</small></td><td class="c"><span class="box"></span></td><td class="d"><span class="line"></span></td></tr><tr><td class="n">4</td><td><b>Carbohidratos sin miedo</b><br><small>Cuáles, cuántos y cómo, sin renunciar a tu comida</small></td><td class="c"><span class="box"></span></td><td class="d"><span class="line"></span></td></tr><tr><td class="n">5</td><td><b>GLP-1 sin misterio</b><br><small>Qué hacen estos medicamentos y cómo comer mientras los usas</small></td><td class="c"><span class="box"></span></td><td class="d"><span class="line"></span></td></tr><tr><td class="n">6</td><td><b>Arma tu plato</b><br><small>Comidas balanceadas con lo que ya cocinas en casa</small></td><td class="c"><span class="box"></span></td><td class="d"><span class="line"></span></td></tr><tr><td class="n">7</td><td><b>Detective del supermercado</b><br><small>Lee la etiqueta y descubre lo que no dice en grande</small></td><td class="c"><span class="box"></span></td><td class="d"><span class="line"></span></td></tr><tr><td class="n">8</td><td><b>Cuando el azúcar sube o baja</b><br><small>Cómo reconocerlo a tiempo y qué hacer</small></td><td class="c"><span class="box"></span></td><td class="d"><span class="line"></span></td></tr></tbody></table>
+<div class="grid">
+<label>Clases asistidas</label><span class="line"></span><label>Fecha de emisión</label><span class="line"></span>
+</div>
+<p class="note">Programa educativo grupal. No incluye evaluación nutricional individual ni plan de alimentación personalizado.</p>
+<div class="sign"><div><span class="line"></span><small>Firma de la facilitadora</small></div><div><span class="line"></span><small>Nombre y credencial (RDN/LND)</small></div><div><span class="line"></span><small>Licencia PR núm.</small></div></div>
+</section><section class="page"><header><div class="brand">Nutrición<b>.Health</b></div><div class="tt"><h1>Constancia de servicios · Consulta individual</h1><p>Consultas individuales de nutrición, de pago privado</p></div></header>
+<div class="prov"><div>Nutrición.Health · Tel. 939-210-0022</div><div>Dirección: <span class="line"></span></div></div>
+<div class="grid">
+<label>Paciente</label><span class="line"></span><label>Fecha de emisión</label><span class="line"></span>
+</div>
+<table><thead><tr><th>Inicial</th><th>Seguim.</th><th>Fecha</th><th>Duración (min)</th><th>Modalidad</th><th>Profesional que atendió</th></tr></thead><tbody><tr><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td><span class="line"></span></td><td><span class="line"></span></td><td><span class="line"></span></td><td><span class="line"></span></td></tr><tr><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td><span class="line"></span></td><td><span class="line"></span></td><td><span class="line"></span></td><td><span class="line"></span></td></tr><tr><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td><span class="line"></span></td><td><span class="line"></span></td><td><span class="line"></span></td><td><span class="line"></span></td></tr><tr><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td><span class="line"></span></td><td><span class="line"></span></td><td><span class="line"></span></td><td><span class="line"></span></td></tr><tr><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td><span class="line"></span></td><td><span class="line"></span></td><td><span class="line"></span></td><td><span class="line"></span></td></tr></tbody></table>
+<p class="small">Modalidad: «Telesalud (video)», «Teléfono» o «Presencial».</p>
+<p class="note">Constancia de servicios recibidos. No contiene diagnóstico ni información clínica. Nutrición.Health no factura a planes médicos ni a Medicare.</p>
+<div class="sign"><div><span class="line"></span><small>Firma</small></div><div><span class="line"></span><small>Nombre y credencial (RDN/LND)</small></div><div><span class="line"></span><small>Licencia PR núm.</small></div></div>
+</section><section class="page"><header><div class="brand">Nutrición<b>.Health</b></div><div class="tt"><h1>Recibo de pago</h1><p>Constancia de pago. No contiene información clínica.</p></div></header>
+<div class="prov"><div>Nutrición.Health · Tel. 939-210-0022</div><div>Dirección: <span class="line"></span></div></div>
+<div class="grid">
+<label>Recibo núm.</label><span class="v">0001</span><label>Fecha de pago</label><span class="v">15 ene 2027</span>
+<label>Recibido de</label><span class="v">Ana Ejemplo Prueba</span><label></label><span></span>
+</div>
+<h2>Servicio</h2>
+<div class="opts">
+<div><span class="box">✕</span> Programa grupal de educación en diabetes (8 clases)</div>
+<div><span class="box"></span> Consulta individual de nutrición: inicial</div>
+<div><span class="box"></span> Consulta individual de nutrición: seguimiento</div>
+<div><span class="box"></span> Otro: <span class="line"></span></div>
+</div>
+<div class="grid">
+<label>Monto pagado</label><span class="v">$57.00</span><label>Método de pago</label><span class="v">ATH Móvil</span>
+</div>
+<p class="note">Nutrición.Health no factura a planes médicos ni a Medicare. Este recibo no garantiza reembolso.</p>
+<div class="sign"><div><span class="v">(firma)</span><small>Firma de quien recibe el pago</small></div><div><span class="v">Nombre de la RDN</span><small>Nombre</small></div></div>
+<div class="mark">EJEMPLO FICTICIO · PRUEBA DEL FORMATO · NO ES UN PACIENTE REAL</div></section><section class="page"><header><div class="brand">Nutrición<b>.Health</b></div><div class="tt"><h1>Constancia de participación · Programa grupal</h1><p>Ciclo 1 · 8 clases de 60 minutos por Zoom</p></div></header>
+<div class="prov"><div>Nutrición.Health · Tel. 939-210-0022</div><div>Dirección: <span class="line"></span></div></div>
+<div class="grid">
+<label>Participante</label><span class="v">Ana Ejemplo Prueba</span><label>Grupo / ciclo</label><span class="v">Piloto · martes 6:00 p. m.</span>
+</div>
+<table><thead><tr><th>#</th><th>Clase</th><th>Asistió</th><th>Fecha</th></tr></thead><tbody><tr><td class="n">1</td><td><b>Tu porqué, tu primer paso</b><br><small>Qué es la diabetes y por qué todavía estás a tiempo</small></td><td class="c"><span class="box">✕</span></td><td class="d"><span class="v">12 ene 2027</span></td></tr><tr><td class="n">2</td><td><b>Lo que pasa por dentro</b><br><small>Cómo tu cuerpo convierte la comida en energía</small></td><td class="c"><span class="box">✕</span></td><td class="d"><span class="v">19 ene 2027</span></td></tr><tr><td class="n">3</td><td><b>Más allá del plato</b><br><small>Cómo el estrés, el sueño y los catarros mueven tu azúcar</small></td><td class="c"><span class="box">✕</span></td><td class="d"><span class="v">26 ene 2027</span></td></tr><tr><td class="n">4</td><td><b>Carbohidratos sin miedo</b><br><small>Cuáles, cuántos y cómo, sin renunciar a tu comida</small></td><td class="c"><span class="box"></span></td><td class="d"><span class="line"></span></td></tr><tr><td class="n">5</td><td><b>GLP-1 sin misterio</b><br><small>Qué hacen estos medicamentos y cómo comer mientras los usas</small></td><td class="c"><span class="box">✕</span></td><td class="d"><span class="v">9 feb 2027</span></td></tr><tr><td class="n">6</td><td><b>Arma tu plato</b><br><small>Comidas balanceadas con lo que ya cocinas en casa</small></td><td class="c"><span class="box">✕</span></td><td class="d"><span class="v">16 feb 2027</span></td></tr><tr><td class="n">7</td><td><b>Detective del supermercado</b><br><small>Lee la etiqueta y descubre lo que no dice en grande</small></td><td class="c"><span class="box">✕</span></td><td class="d"><span class="v">23 feb 2027</span></td></tr><tr><td class="n">8</td><td><b>Cuando el azúcar sube o baja</b><br><small>Cómo reconocerlo a tiempo y qué hacer</small></td><td class="c"><span class="box">✕</span></td><td class="d"><span class="v">2 mar 2027</span></td></tr></tbody></table>
+<div class="grid">
+<label>Clases asistidas</label><span class="v">7 de 8</span><label>Fecha de emisión</label><span class="v">3 mar 2027</span>
+</div>
+<p class="note">Programa educativo grupal. No incluye evaluación nutricional individual ni plan de alimentación personalizado.</p>
+<div class="sign"><div><span class="v">(firma)</span><small>Firma de la facilitadora</small></div><div><span class="v">Nombre de la RDN, RDN, LND</span><small>Nombre y credencial (RDN/LND)</small></div><div><span class="v">(número)</span><small>Licencia PR núm.</small></div></div>
+<div class="mark">EJEMPLO FICTICIO · PRUEBA DEL FORMATO · NO ES UN PACIENTE REAL</div></section><section class="page"><header><div class="brand">Nutrición<b>.Health</b></div><div class="tt"><h1>Constancia de servicios · Consulta individual</h1><p>Consultas individuales de nutrición, de pago privado</p></div></header>
+<div class="prov"><div>Nutrición.Health · Tel. 939-210-0022</div><div>Dirección: <span class="line"></span></div></div>
+<div class="grid">
+<label>Paciente</label><span class="v">Ana Ejemplo Prueba</span><label>Fecha de emisión</label><span class="v">20 feb 2027</span>
+</div>
+<table><thead><tr><th>Inicial</th><th>Seguim.</th><th>Fecha</th><th>Duración (min)</th><th>Modalidad</th><th>Profesional que atendió</th></tr></thead><tbody><tr><td class="c"><span class="box">✕</span></td><td class="c"><span class="box"></span></td><td><span class="v">20 ene 2027</span></td><td><span class="v">60</span></td><td><span class="v">Telesalud (video)</span></td><td><span class="v">Nombre de la RDN, RDN</span></td></tr><tr><td class="c"><span class="box"></span></td><td class="c"><span class="box">✕</span></td><td><span class="v">17 feb 2027</span></td><td><span class="v">45</span></td><td><span class="v">Telesalud (video)</span></td><td><span class="v">Nombre de la RDN, RDN</span></td></tr><tr><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td><span class="line"></span></td><td><span class="line"></span></td><td><span class="line"></span></td><td><span class="line"></span></td></tr><tr><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td><span class="line"></span></td><td><span class="line"></span></td><td><span class="line"></span></td><td><span class="line"></span></td></tr><tr><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td><span class="line"></span></td><td><span class="line"></span></td><td><span class="line"></span></td><td><span class="line"></span></td></tr></tbody></table>
+<p class="small">Modalidad: «Telesalud (video)», «Teléfono» o «Presencial».</p>
+<p class="note">Constancia de servicios recibidos. No contiene diagnóstico ni información clínica. Nutrición.Health no factura a planes médicos ni a Medicare.</p>
+<div class="sign"><div><span class="v">(firma)</span><small>Firma</small></div><div><span class="v">Nombre de la RDN, RDN, LND</span><small>Nombre y credencial (RDN/LND)</small></div><div><span class="v">(número)</span><small>Licencia PR núm.</small></div></div>
+<div class="mark">EJEMPLO FICTICIO · PRUEBA DEL FORMATO · NO ES UN PACIENTE REAL</div></section></body></html>
