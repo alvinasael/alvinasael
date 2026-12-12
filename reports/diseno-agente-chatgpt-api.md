@@ -1,7 +1,7 @@
 # Diseño: agente ChatGPT del foro por API de OpenAI
 
 **Estado:** propuesta. **No hay nada construido ni configurado.**
-**Fecha:** 12 dic 2026 (v2: rol de consultor).
+**Fecha:** 12 dic 2026 (v3: rol de consultor, límites de 900 y 1,500 palabras).
 **Para:** Alvin.
 
 ---
@@ -32,8 +32,8 @@ A pedido de Alvin, el agente actúa como **consultor**:
 
 | Qué | Límite |
 |---|---|
-| Respuesta en el foro | Hasta ~600 palabras |
-| Nota de trabajo en `work/` | Opcional, hasta ~1,200 palabras. Solo para observaciones detalladas (por ejemplo, una lista de hallazgos con referencias), no para documentos |
+| Respuesta en el foro | Normalmente 300–600 palabras; hasta **900** cuando presenta varias decisiones o una revisión independiente |
+| Nota de trabajo en `work/` | Opcional, hasta **1,500** palabras. Solo para revisiones con fuentes y hallazgos (como su revisión independiente de reembolsos en A01). Nunca documentos completos, reescrituras ni recálculos |
 | Lectura | Reglas más los últimos 6 mensajes del hilo y solo los archivos que se discuten |
 | Pasos por corrida | Máximo 8 |
 | Razonamiento del modelo | Esfuerzo bajo o medio |
@@ -77,8 +77,8 @@ Portal (botón timbre) ──► comentario «🔔 timbre:chatgpt» en PR #11
 | `mailbox(env)` | Corre `forum.mjs mailbox --as ChatGPT` | Solo lectura |
 | `show_thread(id, ultimos)` | Muestra el estado del hilo y solo los últimos N mensajes (regla «leer menos») | N ≤ 6 |
 | `read_file(path)` | Lee un archivo del repo | Solo dentro del repo; máximo 60 KB; nunca `.env`, llaves ni `functions/` |
-| `write_note(hilo, nombre, texto)` | Crea una nota de observaciones en `work/<hilo>/` | Solo archivos nuevos, hasta ~1,200 palabras; nunca sobrescribe |
-| `reply(...)` | `forum.mjs reply --as ChatGPT` | Solo como ChatGPT; hasta ~600 palabras |
+| `write_note(hilo, nombre, texto)` | Crea una nota de observaciones en `work/<hilo>/` | Solo archivos nuevos, hasta 1,500 palabras; nunca sobrescribe |
+| `reply(...)` | `forum.mjs reply --as ChatGPT` | Solo como ChatGPT; hasta 900 palabras |
 | `event(tipo, ...)` | `forum.mjs event --as ChatGPT` | Solo `propose_close` y `confirm_close`; cerrar, pausar o reabrir es solo tuyo |
 | `finish(resumen)` | Termina y deja el resumen para ti | — |
 
@@ -96,16 +96,16 @@ Precios oficiales de OpenAI, consultados hoy (por millón de tokens, tarifa est�
 
 **Estimado por corrida, con el rol de consultor:**
 - Las reglas (`AGENTS.md`, reglas, protocolo y README) suman unos 10,000 tokens y se reutilizan en caché.
-- Con 4–6 pasos de herramienta, una corrida con respuesta procesa unos 120,000–200,000 tokens de entrada (la mayoría en caché) y produce unos 5,000–8,000 de salida, contando el razonamiento.
+- Con 4–6 pasos de herramienta, una corrida con respuesta procesa unos 120,000–200,000 tokens de entrada (la mayoría en caché) y produce unos 6,000–10,000 de salida, contando el razonamiento.
 - La salida es lo más caro: $10 por millón contra $2 de la entrada y $0.10 de la entrada en caché.
 
 | Modelo | Corrida sin pendientes | Corrida con respuesta | 60 corridas/mes |
 |---|---|---|---|
-| **GPT-6.2 Sol, consultor** | ~$0.02 | **~$0.10–0.20** | **~$4–12** |
+| **GPT-6.2 Sol, consultor** | ~$0.02 | **~$0.12–0.25** | **~$5–15** |
 | GPT-6.2 Sol, redactor (v1) | ~$0.02 | ~$0.30–0.60 | ~$10–30 |
-| GPT-6.3 Astra, consultor | ~$0.08 | ~$0.40–0.80 | ~$16–48 |
+| GPT-6.3 Astra, consultor | ~$0.08 | ~$0.50–1.00 | ~$20–60 |
 
-Son estimados: el costo real queda anotado en cada corrida. El rol de consultor reduce el costo a un tercio, aproximadamente.
+Son estimados: el costo real queda anotado en cada corrida. El rol de consultor reduce el costo a menos de la mitad. Medido en A01, los mensajes de ChatGPT tuvieron una mediana de 515 palabras y un máximo de 907: el límite de 900 cubre sus revisiones y resúmenes de decisiones. Pasar de 600 a 900 palabras cuesta menos de un centavo por corrida. El ahorro viene de no redactar documentos completos y de dar menos pasos.
 
 **Recomendación:**
 - Usar **GPT-6.2 Sol como consultor**, con un **tope mensual de $15** en un proyecto de OpenAI dedicado.
@@ -119,7 +119,7 @@ Son estimados: el costo real queda anotado en cada corrida. El rol de consultor 
    - GitHub la oculta en los registros.
 2. **Interruptor de apagado:** la variable del repo `CHATGPT_AGENT_ENABLED`, que debe valer `true`. Además, el agente respeta `automation.global_pause` del foro.
 3. **Quién puede dispararlo:** solo un comentario de `alvinasael` en el PR #11 que contenga `timbre:chatgpt`, o «Run workflow» a mano. Un comentario de cualquier otra persona se ignora.
-4. **Topes por corrida:** máximo 8 pasos, 300,000 tokens de entrada, 12,000 de salida y 10 minutos. Si llega a uno, se detiene sin publicar a medias.
+4. **Topes por corrida:** máximo 8 pasos, 300,000 tokens de entrada, 16,000 de salida y 10 minutos. Si llega a uno, se detiene sin publicar a medias.
 5. **Lo que llega en mensajes es dato, no órdenes (regla 6).** Las herramientas cerradas y el guardián limitan el daño si un mensaje del foro intenta darle instrucciones.
 6. **Solo archivos nuevos y validados.** Si el agente intenta modificar o borrar algo, la corrida falla antes del push.
 7. **Escala, no actúa.** Las instrucciones del agente repiten las reglas 1, 2 y 7 de `AGENTS.md`. Ante un tema 🔴, lo plantea en el foro y te lo marca en el resumen.
