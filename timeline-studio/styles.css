@@ -141,6 +141,7 @@ table.grid { border-collapse: collapse; width: 100%; min-width: 900px; }
 .grid input, .grid select { width: 100%; }
 .grid input[type=number] { width: 70px; }
 .grid input[type=color] { width: 34px; height: 26px; padding: 1px 2px; vertical-align: middle; }
+.grid select.icon-sel { width: 78px; margin-left: 4px; padding: 3px 2px; vertical-align: middle; }
 .grid .c-dur { color: var(--muted); white-space: nowrap; font-size: 13px; }
 .grid .c-color { white-space: nowrap; }
 .grid .c-act { white-space: nowrap; text-align: right; }

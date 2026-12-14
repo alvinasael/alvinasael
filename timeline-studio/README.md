@@ -55,10 +55,13 @@ Corre completamente en el navegador, sin servidor ni instalación, y guarda cada
   - Agregar un feriado o cambiar los días laborables conserva la duración laboral de cada tarea.
   - Opción para sombrear en el diagrama los fines de semana y feriados.
 - **Reordenar filas** de tareas y carriles arrastrando el asa ⠿.
+- **Formas de hito**: rombo, círculo, cuadrado, triángulo, triángulo invertido, estrella, bandera, check y hexágono.
+  Se elige por hito en la tabla (columna Color / forma). En Estilo se fijan la forma por defecto y el tamaño
+  (pequeño, mediano, grande). Las flechas entran y salen de los hitos en vertical para no tachar sus etiquetas.
 - **Temas** (Océano, Corporativo, Atardecer, Bosque, Oscuro), tipografía, forma de las barras, línea de **Hoy**.
 - **Deshacer / Rehacer** (Ctrl+Z / Ctrl+Y). **Supr** borra el elemento seleccionado.
 - **Importar CSV** desde Excel. Columnas reconocidas, en español o inglés:
-  `Nombre, Tipo, Inicio, Fin, Carril, Progreso, Predecesoras, Color`. Las predecesoras usan el número de fila de datos
+  `Nombre, Tipo, Inicio, Fin, Carril, Progreso, Predecesoras, Color, Forma` (la forma en español o inglés: Estrella, Bandera, Check…). Las predecesoras usan el número de fila de datos
   del CSV (la primera fila después del encabezado es la 1). Los separadores `,` y `;` funcionan, y las fechas pueden ir como
   `AAAA-MM-DD`, `M/D/AAAA` o número de serie de Excel. Una fila sin fecha de fin se importa como hito.
 - **Exportar** a PNG (alta resolución, listo para PowerPoint), SVG (vectorial), CSV y JSON.
@@ -75,7 +78,7 @@ Corre completamente en el navegador, sin servidor ni instalación, y guarda cada
   "lanes": [ { "id": "a1", "name": "Diseño", "color": null } ],
   "items": [
     { "id": "t1", "type": "task", "name": "Prototipos", "start": "2027-01-04", "end": "2027-02-12", "lane": "a1", "progress": 30, "color": null },
-    { "id": "m1", "type": "milestone", "name": "Go-live", "start": "2027-03-01", "end": "2027-03-01", "lane": "", "progress": 0, "color": null }
+    { "id": "m1", "type": "milestone", "name": "Go-live", "start": "2027-03-01", "end": "2027-03-01", "lane": "", "progress": 0, "color": null, "icon": "star" }
   ],
   "links": [
     { "id": "d1", "from": "t1", "to": "m1", "type": "FS", "lag": 0 }

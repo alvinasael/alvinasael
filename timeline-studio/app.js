@@ -112,9 +112,32 @@ const FONTS = {
   mono: { name: 'Monoespaciada', css: 'Consolas, "SF Mono", Menlo, monospace' },
 };
 
+/* ================================================================ formas de hito */
+const MS_ICONS = {
+  diamond: { name: 'Rombo', sym: '◆' },
+  circle: { name: 'Círculo', sym: '●' },
+  square: { name: 'Cuadrado', sym: '■' },
+  triangle: { name: 'Triángulo', sym: '▲' },
+  triangleDown: { name: 'Triángulo invertido', sym: '▼' },
+  star: { name: 'Estrella', sym: '★' },
+  flag: { name: 'Bandera', sym: '⚑' },
+  check: { name: 'Check', sym: '✔' },
+  hexagon: { name: 'Hexágono', sym: '⬢' },
+};
+const MS_SIZES = { s: .8, m: 1, l: 1.3 };
+/* Nombres aceptados al importar CSV (español o inglés) */
+const MS_ICON_ALIASES = {
+  rombo: 'diamond', diamante: 'diamond', diamond: 'diamond', circulo: 'circle', circle: 'circle', punto: 'circle',
+  cuadrado: 'square', square: 'square', triangulo: 'triangle', triangle: 'triangle',
+  'triangulo invertido': 'triangleDown', 'triangulo abajo': 'triangleDown', triangledown: 'triangleDown', 'triangle down': 'triangleDown',
+  estrella: 'star', star: 'star', bandera: 'flag', flag: 'flag', check: 'check', 'visto bueno': 'check', ok: 'check',
+  hexagono: 'hexagon', hexagon: 'hexagon',
+};
+function msIconOf(p, it) { return MS_ICONS[it.icon] ? it.icon : (MS_ICONS[p.settings.msIcon] ? p.settings.msIcon : 'diamond'); }
+
 /* ================================================================ modelo */
 function defaultSettings() {
-  return { theme: 'oceano', font: 'sistema', scale: 'auto', layout: 'gantt', shape: 'rounded', showToday: true, showDates: true, showProgress: true, showTitle: true, showLinks: true, scheduleMode: 'auto', useWorkdays: true, workdays: [1, 2, 3, 4, 5], holidays: [], showNonWork: true, rangeStart: '', rangeEnd: '' };
+  return { theme: 'oceano', font: 'sistema', scale: 'auto', layout: 'gantt', shape: 'rounded', showToday: true, showDates: true, showProgress: true, showTitle: true, msIcon: 'diamond', msSize: 'm', showLinks: true, scheduleMode: 'auto', useWorkdays: true, workdays: [1, 2, 3, 4, 5], holidays: [], showNonWork: true, rangeStart: '', rangeEnd: '' };
 }
 function newProject(title) {
   return { app: 'timeline-studio', version: 1, title: title || 'Nuevo proyecto', subtitle: '', settings: defaultSettings(), lanes: [], items: [], links: [], updated: new Date().toISOString() };
@@ -143,6 +166,7 @@ function normalize(p) {
     i.progress = clamp(Math.round(+i.progress || 0), 0, 100);
     i.lane = i.lane || '';
     i.color = i.color || null;
+    i.icon = MS_ICONS[i.icon] ? i.icon : null;
   });
   const ids = new Set(p.items.map(i => i.id)); const seen = new Set(); const raw = Array.isArray(p.links) ? p.links : [];
   p.links = [];
@@ -162,9 +186,9 @@ function sampleProject() {
   p.subtitle = 'Plan maestro del proyecto';
   p.lanes = L;
   const t = (name, s, e, lane, progress = 0) => ({ id: uid(), type: 'task', name, start: d(s), end: d(e), lane: lane.id, progress, color: null });
-  const ms = (name, s, lane) => ({ id: uid(), type: 'milestone', name, start: d(s), end: d(s), lane: lane ? lane.id : '', progress: 0, color: null });
+  const ms = (name, s, lane, icon = null) => ({ id: uid(), type: 'milestone', name, start: d(s), end: d(s), lane: lane ? lane.id : '', progress: 0, color: null, icon });
   p.items = [
-    ms('Arranque', 0, null), ms('Aprobación ejecutiva', 34, null), ms('Go-live', 150, null),
+    ms('Arranque', 0, null, 'flag'), ms('Aprobación ejecutiva', 34, null, 'check'), ms('Go-live', 150, null, 'star'),
     t('Levantamiento de requisitos', 0, 20, L[0], 100), t('Plan de proyecto', 14, 33, L[0], 100), t('Presupuesto', 21, 34, L[0], 80),
     t('Investigación de usuarios', 28, 55, L[1], 60), t('Prototipos', 49, 84, L[1], 30), ms('Diseño final', 84, L[1]),
     t('Arquitectura', 42, 62, L[2], 40), t('Sprint 1', 63, 83, L[2]), t('Sprint 2', 84, 104, L[2]), t('Sprint 3', 105, 125, L[2]), t('Pruebas QA', 119, 143, L[2]),
@@ -494,11 +518,11 @@ function renderItems() {
       <td style="width:120px"><input data-f="pred" value="${esc(predText(p, it.id))}" placeholder="—" title="Filas predecesoras. Ej.: 3 · 3, 5 · 4CC · 6FC+2d · 7FF-1d"></td>
       <td style="width:170px"><select data-f="lane">${laneOpts(it.lane)}</select></td>
       <td style="width:80px"><input type="number" min="0" max="100" step="5" data-f="progress" value="${it.progress}" ${ms ? 'disabled' : ''}></td>
-      <td class="c-color" style="width:78px"><input type="color" data-f="color" value="${itemColor(it)}" title="Color"><button data-act="autocolor" title="Usar color del carril"${it.color ? '' : ' hidden'}>↺</button></td>
+      <td class="c-color" style="width:136px"><input type="color" data-f="color" value="${itemColor(it)}" title="Color">${ms ? `<select data-f="icon" class="icon-sel" title="Forma del hito">${opt('', `${MS_ICONS[p.settings.msIcon || 'diamond'].sym} Por defecto`, it.icon || '')}${Object.entries(MS_ICONS).map(([k, v]) => opt(k, `${v.sym} ${v.name}`, it.icon || '')).join('')}</select>` : ''}<button data-act="autocolor" title="Usar color del carril"${it.color ? '' : ' hidden'}>↺</button></td>
       <td class="c-act" style="width:80px"><button data-act="dup" title="Duplicar">⧉</button><button data-act="del" title="Eliminar" class="danger">✕</button></td>
     </tr>`;
   }).join('');
-  box.innerHTML = `<table class="grid"><thead><tr><th></th><th>#</th><th>Tipo</th><th>Nombre</th><th>Inicio</th><th>Fin</th><th>Duración</th><th title="Número de fila de las tareas de las que depende. FC = fin a comienzo (por defecto), CC = comienzo a comienzo, FF = fin a fin, CF = comienzo a fin; +/- días laborables de desfase.">Predecesoras ⓘ</th><th>Carril</th><th>% Avance</th><th>Color</th><th></th></tr></thead>
+  box.innerHTML = `<table class="grid"><thead><tr><th></th><th>#</th><th>Tipo</th><th>Nombre</th><th>Inicio</th><th>Fin</th><th>Duración</th><th title="Número de fila de las tareas de las que depende. FC = fin a comienzo (por defecto), CC = comienzo a comienzo, FF = fin a fin, CF = comienzo a fin; +/- días laborables de desfase.">Predecesoras ⓘ</th><th>Carril</th><th>% Avance</th><th>Color / forma</th><th></th></tr></thead>
     <tbody>${rows || `<tr class="empty-row"><td colspan="12">Sin elementos. Usa “+ Tarea” o “+ Hito”, o importa un CSV desde Excel.</td></tr>`}</tbody></table>`;
 }
 
@@ -592,6 +616,8 @@ function renderStyle() {
     <label>Escala de tiempo<select data-s="scale">${opt('auto', 'Automática', s.scale)}${opt('day', 'Días', s.scale)}${opt('week', 'Semanas', s.scale)}${opt('month', 'Meses', s.scale)}${opt('quarter', 'Trimestres', s.scale)}${opt('year', 'Años', s.scale)}</select></label>
     <label>Distribución<select data-s="layout">${opt('gantt', 'Gantt (una tarea por fila)', s.layout)}${opt('compact', 'Compacta (timeline)', s.layout)}</select></label>
     <label>Programación con dependencias<select data-s="scheduleMode">${opt('auto', 'Automática (sucesoras pegadas)', s.scheduleMode)}${opt('push', 'Empujar sucesoras (no adelantar)', s.scheduleMode)}${opt('off', 'Manual (solo marcar conflictos)', s.scheduleMode)}</select></label>
+    <label>Forma de los hitos<select data-s="msIcon">${Object.entries(MS_ICONS).map(([k, v]) => opt(k, `${v.sym} ${v.name}`, s.msIcon)).join('')}</select><span class="hint">Se aplica a los hitos con forma “Por defecto”</span></label>
+    <label>Tamaño de los hitos<select data-s="msSize">${opt('s', 'Pequeño', s.msSize)}${opt('m', 'Mediano', s.msSize)}${opt('l', 'Grande', s.msSize)}</select></label>
     <label>Forma de las barras<select data-s="shape">${opt('rounded', 'Redondeada', s.shape)}${opt('square', 'Rectangular', s.shape)}${opt('pill', 'Píldora', s.shape)}</select></label>
     <label>Inicio del rango<input type="date" data-s="rangeStart" value="${esc(s.rangeStart)}"><span class="hint">Vacío = automático</span></label>
     <label>Fin del rango<input type="date" data-s="rangeEnd" value="${esc(s.rangeEnd)}"><span class="hint">Vacío = automático</span></label>
@@ -837,6 +863,7 @@ function layoutChart(p, { width, fixed = null, selId = null, selLink = null }) {
   };
   const bg = [], grid = [], links = [], fg = [];
   const boxes = {};
+  const msK = MS_SIZES[st.msSize] || 1, rL = 8 * msK; // tamaño de los hitos (rL = radio en carriles)
   const linked = new Set(); p.links.forEach(l => { linked.add(l.from); linked.add(l.to); });
   const T = (x, y, runs, anchor = 'start') => ({ t: 'text', x, y, anchor, runs });
   const run = (text, size, weight, fill, dx) => ({ text, size, weight, fill, dx });
@@ -864,20 +891,21 @@ function layoutChart(p, { width, fixed = null, selId = null, selLink = null }) {
       return { it, d, cx, name, date, w, a, b: a + w };
     }).sort((u, v) => u.a - v.a);
     const levels = pack(spans, 6);
-    const lvH = 30, bandH = levels * lvH + 26 + (topMs.some(m => linked.has(m.id) || m.id === selId) ? 8 : 0);
-    const cy = y + levels * lvH + 14;
+    const rT = 9 * msK; // radio del marcador en la banda superior
+    const lvH = 30, bandH = levels * lvH + 17 + rT + (topMs.some(m => linked.has(m.id) || m.id === selId) ? 8 : 0);
+    const cy = y + levels * lvH + 5 + rT;
     for (const s of spans) {
-      const dateY = cy - 15 - s.level * lvH, nameY = dateY - 13, tx = s.a + s.w / 2, sel = s.it.id === selId;
-      if (s.level > 0) grid.push({ t: 'line', x1: s.cx, y1: dateY + 4, x2: s.cx, y2: cy - 8, stroke: th.muted, sw: 1, dash: '2 2' });
+      const dateY = cy - rT - 6 - s.level * lvH, nameY = dateY - 13, tx = s.a + s.w / 2, sel = s.it.id === selId;
+      if (s.level > 0) grid.push({ t: 'line', x1: s.cx, y1: dateY + 4, x2: s.cx, y2: cy - rT, stroke: th.muted, sw: 1, dash: '2 2' });
       const ch = [
         T(tx, nameY, [run(s.name, 12, 600, th.text)], 'middle'),
         T(tx, dateY, [run(s.date, 11, 400, th.muted)], 'middle'),
-        { t: 'diamond', cx: s.cx, cy, r: 9, fill: colorOf(s.it), stroke: th.bg, sw: 1.5 },
-        { t: 'hit', x: s.a, y: nameY - 12, w: s.w, h: cy + 10 - nameY + 12, handle: 'move', cls: 'h-move' },
+        { t: 'marker', shape: msIconOf(p, s.it), cx: s.cx, cy, r: rT, fill: colorOf(s.it), stroke: th.bg, sw: 1.5, on: onColor(colorOf(s.it)) },
+        { t: 'hit', x: Math.min(s.a, s.cx - rT), y: nameY - 12, w: Math.max(s.w, 2 * rT), h: cy + rT + 1 - nameY + 12, handle: 'move', cls: 'h-move' },
       ];
-      if (sel) ch.push({ t: 'circle', cx: s.cx, cy, r: 13, fill: 'none', stroke: th.text, sw: 1, dash: '3 2', ui: true }, ...linkHandle(s.cx + 20, cy));
+      if (sel) ch.push({ t: 'circle', cx: s.cx, cy, r: rT + 4, fill: 'none', stroke: th.text, sw: 1, dash: '3 2', ui: true }, ...linkHandle(s.cx + rT + 11, cy));
       fg.push({ t: 'group', id: s.it.id, children: ch });
-      boxes[s.it.id] = { kind: 'milestone', x: s.cx - 9, y: cy - 9, w: 18, h: 18, cx: s.cx, cy, top: true };
+      boxes[s.it.id] = { kind: 'milestone', x: s.cx - rT, y: cy - rT, w: 2 * rT, h: 2 * rT, cx: s.cx, cy, top: true };
     }
     y += bandH + 4;
   }
@@ -921,7 +949,7 @@ function layoutChart(p, { width, fixed = null, selId = null, selLink = null }) {
   const bodyTop = y;
 
   /* ----- carriles y barras ----- */
-  const rowH = 30, msRowH = 28, barH = 20;
+  const rowH = 30, msRowH = Math.max(28, Math.ceil(2 * rL + 10)), barH = 20;
   const shapeR = st.shape === 'square' ? 0 : st.shape === 'pill' ? barH / 2 : 4;
   const taskGeom = it => {
     const s = toDay(it.start), e = toDay(it.end);
@@ -945,8 +973,8 @@ function layoutChart(p, { width, fixed = null, selId = null, selLink = null }) {
       msSpans = g.ms.map(it => {
         const d = toDay(it.start), cx = X(d) + dayW / 2, name = it.name || '(hito)';
         const txt = st.showDates ? `${name}  ${dShort(d)}` : name; const w = tw(txt, 12, 600);
-        const left = cx + 14 + w > W - 6 && cx - 14 - w > L; // sin espacio a la derecha: etiqueta a la izquierda
-        return { it, d, cx, name, left, a: left ? cx - 14 - w : cx - 9, b: left ? cx + 9 : cx + 14 + w };
+        const left = cx + rL + 6 + w > W - 6 && cx - rL - 6 - w > L; // sin espacio a la derecha: etiqueta a la izquierda
+        return { it, d, cx, name, left, a: left ? cx - rL - 6 - w : cx - rL - 1, b: left ? cx + rL + 1 : cx + rL + 6 + w };
       }).sort((u, v) => u.a - v.a);
       msLevels = pack(msSpans, 10);
     }
@@ -970,13 +998,13 @@ function layoutChart(p, { width, fixed = null, selId = null, selLink = null }) {
       const runs = [run(s.name, 12, 600, th.text)];
       if (st.showDates) runs.push(run(dShort(s.d), 11, 400, th.muted, 6));
       const ch = [
-        { t: 'diamond', cx: s.cx, cy, r: 8, fill: colorOf(s.it), stroke: th.bg, sw: 1.5 },
-        s.left ? T(s.cx - 13, cy + 4, runs, 'end') : T(s.cx + 13, cy + 4, runs),
-        { t: 'hit', x: s.a, y: cy - 10, w: s.b - s.a, h: 20, handle: 'move', cls: 'h-move' },
+        { t: 'marker', shape: msIconOf(p, s.it), cx: s.cx, cy, r: rL, fill: colorOf(s.it), stroke: th.bg, sw: 1.5, on: onColor(colorOf(s.it)) },
+        s.left ? T(s.cx - rL - 5, cy + 4, runs, 'end') : T(s.cx + rL + 5, cy + 4, runs),
+        { t: 'hit', x: s.a, y: cy - Math.max(10, rL), w: s.b - s.a, h: 2 * Math.max(10, rL), handle: 'move', cls: 'h-move' },
       ];
-      if (sel) ch.push({ t: 'circle', cx: s.cx, cy, r: 12, fill: 'none', stroke: th.text, sw: 1, dash: '3 2', ui: true }, ...linkHandle(s.cx, cy + 14));
+      if (sel) ch.push({ t: 'circle', cx: s.cx, cy, r: rL + 4, fill: 'none', stroke: th.text, sw: 1, dash: '3 2', ui: true }, ...linkHandle(s.cx, cy + rL + 6));
       fg.push({ t: 'group', id: s.it.id, children: ch });
-      boxes[s.it.id] = { kind: 'milestone', x: s.cx - 8, y: cy - 8, w: 16, h: 16, cx: s.cx, cy };
+      boxes[s.it.id] = { kind: 'milestone', x: s.cx - rL, y: cy - rL, w: 2 * rL, h: 2 * rL, cx: s.cx, cy };
     }
     cy0 += msLevels * msRowH;
     for (const t of tg) {
@@ -1015,20 +1043,39 @@ function layoutChart(p, { width, fixed = null, selId = null, selLink = null }) {
       const fromEnd = l.type === 'FS' || l.type === 'FF', toStart = l.type === 'FS' || l.type === 'SS';
       const ax = fromEnd ? A.x + A.w : A.x, ay = A.cy;
       const bx = toStart ? B.x : B.x + B.w, by = B.cy;
-      const g = 8, dir = toStart ? 1 : -1;            // dir: sentido de la punta de flecha (1 = hacia la derecha)
+      const g = 8, dir = toStart ? 1 : -1;            // dir: sentido horizontal de llegada (1 = hacia la derecha)
       const ex = fromEnd ? ax + g : ax - g;           // salida desde la predecesora
       const nx = bx - dir * g;                        // aproximación a la sucesora
-      let pts;
-      if (toStart ? ex <= nx + 0.5 : ex >= nx - 0.5) {
+      const vy = by >= ay ? 1 : -1;                   // sentido vertical de A hacia B
+      const rows = Math.abs(by - ay) >= 1;            // están en filas distintas
+      // Las etiquetas de los hitos van a los lados del marcador: las flechas entran y salen de ellos en vertical.
+      const aV = rows && A.kind === 'milestone', bV = rows && B.kind === 'milestone';
+      const aEdge = ay + vy * A.h / 2, bEdge = by - vy * B.h / 2;
+      let pts = null;
+      if (aV && bV) {
+        const mid = (aEdge + bEdge) / 2;
+        pts = Math.abs(A.cx - B.cx) < 1 ? [[A.cx, aEdge], [B.cx, bEdge - vy * 5]] : [[A.cx, aEdge], [A.cx, mid], [B.cx, mid], [B.cx, bEdge - vy * 5]];
+      } else if (bV && (fromEnd ? B.cx >= ax : B.cx <= ax)) {
+        // De tarea a hito: salir por el borde superior/inferior de la barra (no cruzar su etiqueta lateral),
+        // avanzar por el espacio entre filas junto al hito y entrar en él en vertical.
+        const x0 = fromEnd ? ax - Math.min(5, A.w / 3) : ax + Math.min(5, A.w / 3);
+        const yM = by - vy * Math.max(B.h / 2 + 11, msRowH / 2); // deja un tramo final visible para la punta
+        pts = [[x0, ay + vy * A.h / 2], [x0, yM], [B.cx, yM], [B.cx, bEdge - vy * 5]];
+      } else if (aV && (toStart ? A.cx <= nx : A.cx >= nx)) {
+        pts = [[A.cx, aEdge], [A.cx, by], [bx - dir * 5, by]];
+      } else if (toStart ? ex <= nx + 0.5 : ex >= nx - 0.5) {
         pts = [[ax, ay], [ex, ay], [ex, by], [bx - dir * 5, by]];
       } else {
-        const sgn = by >= ay ? 1 : -1;
-        const midY = Math.abs(by - ay) < 1 ? by - B.h / 2 - 6 : by - sgn * (B.h / 2 + 5);
+        const midY = !rows ? by - B.h / 2 - 6 : by - vy * (B.h / 2 + 5);
         pts = [[ax, ay], [ex, ay], [ex, midY], [nx, midY], [nx, by], [bx - dir * 5, by]];
       }
+      // punta de flecha según la dirección del último tramo
+      const [px, py] = pts[pts.length - 2], [qx, qy] = pts[pts.length - 1];
+      const len = Math.hypot(qx - px, qy - py) || 1, ux = (qx - px) / len, uy = (qy - py) / len;
+      const tip = [qx + ux * 5, qy + uy * 5];
+      const head = [tip, [tip[0] - ux * 6 - uy * 4, tip[1] - uy * 6 + ux * 4], [tip[0] - ux * 6 + uy * 4, tip[1] - uy * 6 - ux * 4]];
       const slack = linkSlack(p, l, byId); const bad = slack !== null && slack < 0; const sel = l.id === selLink;
       const col = sel ? th.text : bad ? th.today : th.muted;
-      const head = [[bx, by], [bx - dir * 6, by - 4], [bx - dir * 6, by + 4]];
       links.push({ t: 'group', link: l.id, children: [
         { t: 'poly', pts, stroke: col, sw: sel ? 2 : 1.3, dash: bad ? '4 3' : null, fill: 'none' },
         { t: 'poly', pts: head, fill: col, closed: true },
@@ -1065,6 +1112,33 @@ function layoutChart(p, { width, fixed = null, selId = null, selLink = null }) {
 }
 
 /* ================================================================ diagrama: dibujo SVG */
+/* Geometría de cada forma de hito (centro cx,cy; radio r). Devuelve SVG. */
+function markerSVG(s) {
+  const { cx, cy, r } = s, n = v => r1(v);
+  const paint = `fill="${s.fill}"${s.stroke ? ` stroke="${s.stroke}" stroke-width="${s.sw || 1}" stroke-linejoin="round"` : ''}`;
+  const poly = pts => `<polygon points="${pts.map(([x, y]) => `${n(x)},${n(y)}`).join(' ')}" ${paint}/>`;
+  switch (s.shape) {
+    case 'circle': return `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r * .85)}" ${paint}/>`;
+    case 'square': { const h = r * .78; return `<rect x="${n(cx - h)}" y="${n(cy - h)}" width="${n(2 * h)}" height="${n(2 * h)}" rx="${n(r * .15)}" ${paint}/>`; }
+    case 'triangle': return poly([[cx, cy - r], [cx + r * .95, cy + r * .72], [cx - r * .95, cy + r * .72]]);
+    case 'triangleDown': return poly([[cx, cy + r], [cx + r * .95, cy - r * .72], [cx - r * .95, cy - r * .72]]);
+    case 'star': {
+      const pts = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .48 : r * 1.12; pts.push([cx + rr * Math.cos(a), cy + rr * Math.sin(a) + r * .08]); }
+      return poly(pts);
+    }
+    case 'hexagon': { const pts = []; for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; pts.push([cx + r * .95 * Math.cos(a), cy + r * .95 * Math.sin(a)]); } return poly(pts); }
+    case 'flag': {
+      const x0 = cx - r * .55, top = cy - r, bot = cy + r;
+      return `<rect x="${n(x0 - r * .11)}" y="${n(top)}" width="${n(r * .22)}" height="${n(bot - top)}" rx="${n(r * .1)}" fill="${s.fill}"/>`
+        + poly([[x0, top], [x0 + r * 1.45, top + r * .48], [x0, top + r * .98]]);
+    }
+    case 'check':
+      return `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r * .9)}" ${paint}/>`
+        + `<polyline points="${n(cx - r * .42)},${n(cy + r * .02)} ${n(cx - r * .1)},${n(cy + r * .34)} ${n(cx + r * .45)},${n(cy - r * .3)}" fill="none" stroke="${s.on || '#fff'}" stroke-width="${n(Math.max(1.6, r * .22))}" stroke-linecap="round" stroke-linejoin="round"/>`;
+    default: return poly([[cx, cy - r], [cx + r, cy], [cx, cy + r], [cx - r, cy]]);
+  }
+}
+
 function renderSVG(lay, { interactive = false } = {}) {
   let clipN = 0; const n = v => r1(v);
   const dashA = d => d ? ` stroke-dasharray="${d}"` : '';
@@ -1088,6 +1162,7 @@ function renderSVG(lay, { interactive = false } = {}) {
         const spans = s.runs.map(r => `<tspan${r.dx ? ` dx="${r.dx}"` : ''} font-size="${r.size}" font-weight="${r.weight || 400}" fill="${r.fill}">${esc(r.text)}</tspan>`).join('');
         return `<text x="${n(s.x)}" y="${n(s.y)}"${s.anchor !== 'start' ? ` text-anchor="${s.anchor}"` : ''}>${spans}</text>`;
       }
+      case 'marker': return markerSVG(s);
       case 'diamond':
         return `<path d="M${n(s.cx)} ${n(s.cy - s.r)}L${n(s.cx + s.r)} ${n(s.cy)}L${n(s.cx)} ${n(s.cy + s.r)}L${n(s.cx - s.r)} ${n(s.cy)}Z" fill="${s.fill}"${s.stroke ? ` stroke="${s.stroke}" stroke-width="${s.sw || 1}"` : ''}/>`;
       case 'circle':
@@ -1272,6 +1347,7 @@ function onItemsChange(e) {
       if (!isISO(el.value)) { el.value = it.end; return; }
       it.end = toDay(el.value) < toDay(it.start) ? it.start : el.value; return changed();
     case 'lane': it.lane = el.value; return changed();
+    case 'icon': it.icon = el.value || null; return changed();
     case 'progress': it.progress = clamp(Math.round(+el.value || 0), 0, 100); return changed();
     case 'pred': return setPredecessors(it, el);
   }
@@ -1388,7 +1464,7 @@ function onStyleChange(e) {
       + 'Cancelar = mover cada sucesora junto a su predecesora.')) absorbSlack(S.p);
   }
   S.p.settings[k] = el.type === 'checkbox' ? el.checked : el.value;
-  changed({ panel: k === 'theme' });
+  changed({ panel: k === 'theme' || k === 'msIcon' });
 }
 
 /* ================================================================ importar / exportar */
@@ -1414,8 +1490,8 @@ async function exportAs(kind) {
   } else if (kind === 'csv') {
     const laneName = id => (S.p.lanes.find(l => l.id === id) || {}).name || '';
     const q = v => { v = String(v ?? ''); return /[",\n;]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
-    const lines = [['#', 'Nombre', 'Tipo', 'Inicio', 'Fin', 'Carril', 'Progreso', 'Predecesoras', 'Color'].join(',')];
-    S.p.items.forEach((it, i) => lines.push([i + 1, it.name, it.type === 'milestone' ? 'Hito' : 'Tarea', it.start, it.end, laneName(it.lane), it.progress, predText(S.p, it.id), it.color || ''].map(q).join(',')));
+    const lines = [['#', 'Nombre', 'Tipo', 'Inicio', 'Fin', 'Carril', 'Progreso', 'Predecesoras', 'Color', 'Forma'].join(',')];
+    S.p.items.forEach((it, i) => lines.push([i + 1, it.name, it.type === 'milestone' ? 'Hito' : 'Tarea', it.start, it.end, laneName(it.lane), it.progress, predText(S.p, it.id), it.color || '', it.icon ? MS_ICONS[it.icon].name : ''].map(q).join(',')));
     download(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }), baseName() + '.csv');
   } else if (kind === 'json') {
     download(new Blob([JSON.stringify({ ...S.p, updated: new Date().toISOString() }, null, 2)], { type: 'application/json' }), baseName() + FILE_EXT);
@@ -1468,6 +1544,7 @@ async function importCSV(file) {
     lane: col(['carril', 'lane', 'swimlane', 'grupo', 'group', 'fase', 'phase', 'equipo', 'team']),
     progress: col(['progreso', 'progress', 'avance', '%', 'complete']),
     color: col(['color']),
+    icon: col(['forma', 'icono', 'icon', 'shape', 'simbolo']),
     pred: col(['predecesoras', 'predecesora', 'predecessors', 'predecessor', 'dependencias', 'depende de']),
   };
   if (C.start < 0) { toast('No encontré una columna de fecha de inicio (“Inicio” o “Start”).', true); return; }
@@ -1489,7 +1566,9 @@ async function importCSV(file) {
     const color = C.color >= 0 && /^#[0-9a-f]{6}$/i.test((r[C.color] || '').trim()) ? r[C.color].trim() : null;
     const nid = uid(); rowId.set(ri + 1, nid);
     if (C.pred >= 0 && (r[C.pred] || '').trim()) preds.push([nid, r[C.pred]]);
-    S.p.items.push({ id: nid, type, name: (r[C.name] || '').trim(), start, end: type === 'milestone' ? start : end, lane, progress: clamp(parseInt(C.progress >= 0 ? r[C.progress] : 0) || 0, 0, 100), color });
+    const iconRaw = C.icon >= 0 ? norm(r[C.icon] || '') : '';
+    const icon = MS_ICON_ALIASES[iconRaw] || (MS_ICONS[iconRaw] ? iconRaw : null);
+    S.p.items.push({ id: nid, type, name: (r[C.name] || '').trim(), start, end: type === 'milestone' ? start : end, lane, progress: clamp(parseInt(C.progress >= 0 ? r[C.progress] : 0) || 0, 0, 100), color, icon: type === 'milestone' ? icon : null });
     added++;
   }
   // Las predecesoras del CSV se refieren al número de fila de datos del propio CSV
