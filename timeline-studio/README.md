@@ -74,7 +74,17 @@ Corre completamente en el navegador, sin servidor ni instalación, y guarda cada
   `Nombre, Tipo, Inicio, Fin, Carril, Progreso, Predecesoras, Color, Forma` (la forma en español o inglés: Estrella, Bandera, Check…). Las predecesoras usan el número de fila de datos
   del CSV (la primera fila después del encabezado es la 1). Los separadores `,` y `;` funcionan, y las fechas pueden ir como
   `AAAA-MM-DD`, `M/D/AAAA` o número de serie de Excel. Una fila sin fecha de fin se importa como hito.
-- **Exportar** a PNG (alta resolución, listo para PowerPoint), SVG (vectorial), CSV y JSON.
+- **Exportar** a PowerPoint editable, PNG (alta resolución), SVG (vectorial), CSV y JSON.
+- **PowerPoint editable (.pptx)**: una diapositiva panorámica (16:9) donde cada barra, hito, texto y flecha es un
+  objeto nativo de PowerPoint, no una imagen. Puedes cambiar colores, textos y posiciones directamente en PowerPoint.
+  - Cada tarea o hito es un **grupo** (barra + nombre + fechas) que se mueve de una pieza; con doble clic editas una
+    pieza suelta. Los nombres en el *Panel de selección* dicen qué es cada objeto (`Tarea: Prototipos · Diseño`,
+    `Dependencia: Sprint 1 → Sprint 2 (Fin a comienzo)`).
+  - Las dependencias son líneas con punta de flecha. Los fines de semana y feriados sombreados, la línea de Hoy, la
+    escala y los carriles también son formas editables.
+  - Si el diagrama es alto, la app lo ensancha para aprovechar la diapositiva. La letra usa la misma fuente del tema
+    (Segoe UI, Georgia o Consolas).
+  - Funciona sin internet: la librería PptxGenJS va incluida en `vendor/`.
 
 ## Formato del archivo
 
@@ -105,14 +115,15 @@ En `settings`: `scheduleMode` (`auto`, `push` u `off`), `useWorkdays`, `workdays
 ## Arquitectura del diagrama
 
 ```
-proyecto (.timeline.json) ──► layoutChart()  ──► lista de figuras simples ──► renderSVG()   → pantalla, PNG, SVG
-                                (posiciones)     (rect, texto, línea,          (futuro) PPTX → PowerPoint editable
-                                                  diamante, polilínea…)
+proyecto (.timeline.json) ──► layoutChart()  ──► lista de figuras simples ──┬► renderSVG()      → pantalla, PNG, SVG
+                                (posiciones)     (rect, texto, línea,          └► drawPptxSlide()  → PowerPoint editable
+                                                  hito, polilínea…)
 ```
 
 ## Archivos
 
 - `index.html`: estructura de la interfaz
 - `styles.css`: estilos
-- `app.js`: lógica: almacenamiento, editor, dependencias, cálculo de posiciones (`layoutChart`), dibujo SVG (`renderSVG`), importar y exportar
+- `app.js`: lógica: almacenamiento, editor, dependencias, cálculo de posiciones (`layoutChart`), dibujo SVG (`renderSVG`), dibujo PowerPoint (`drawPptxSlide`), importar y exportar
 - `start.bat` / `start.sh`: lanzadores con servidor local
+- `vendor/`: librerías de terceros incluidas (PptxGenJS para PowerPoint), con sus licencias

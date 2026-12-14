@@ -1758,9 +1758,228 @@ async function exportAs(kind) {
     const lines = [['#', 'Nombre', 'Tipo', 'Inicio', 'Fin', 'Carril', 'Progreso', 'Predecesoras', 'Color', 'Forma'].join(',')];
     S.p.items.forEach((it, i) => lines.push([i + 1, it.name, it.type === 'milestone' ? 'Hito' : 'Tarea', it.start, it.end, laneName(it.lane), it.progress, predText(S.p, it.id), it.color || '', it.icon ? MS_ICONS[it.icon].name : ''].map(q).join(',')));
     download(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }), baseName() + '.csv');
+  } else if (kind === 'pptx') {
+    toast('Generando PowerPoint…');
+    try { download(await exportPPTX(S.p), baseName() + '.pptx'); toast('PowerPoint exportado: cada barra, hito y texto se puede editar.'); }
+    catch (err) { console.error(err); toast('No se pudo generar el PowerPoint: ' + err.message, true); }
   } else if (kind === 'json') {
     download(new Blob([JSON.stringify({ ...S.p, updated: new Date().toISOString() }, null, 2)], { type: 'application/json' }), baseName() + FILE_EXT);
   }
+}
+
+/* ================================================================ exportar a PowerPoint editable */
+/* Segundo dibujante sobre las mismas formas de layoutChart: cada barra, hito, texto y flecha
+   pasa a ser un objeto nativo de PowerPoint. Usa PptxGenJS (vendor/), cargado solo al exportar. */
+const PPTX_LIB = 'vendor/pptxgen.bundle.js';
+const SLIDE_W = 13.333, SLIDE_H = 7.5, SLIDE_M = 0.3; // diapositiva panorámica 16:9 (pulgadas)
+let pptxLibPromise = null;
+function loadPptxLib() {
+  if (window.PptxGenJS) return Promise.resolve();
+  if (!pptxLibPromise) pptxLibPromise = new Promise((ok, fail) => {
+    const s = document.createElement('script'); s.src = PPTX_LIB;
+    s.onload = () => window.PptxGenJS ? ok() : fail(new Error('PptxGenJS no se cargó'));
+    s.onerror = () => { pptxLibPromise = null; fail(new Error('No se encontró ' + PPTX_LIB)); };
+    document.head.appendChild(s);
+  });
+  return pptxLibPromise;
+}
+
+/* Calcula el diagrama con un ancho que aproveche la diapositiva: si sale alto, se ensancha. */
+function pptxLayout(p) {
+  const ratio = (SLIDE_W - 2 * SLIDE_M) / (SLIDE_H - 2 * SLIDE_M);
+  let lay = layoutChart(p, { width: 1280 });
+  for (let i = 0; i < 2 && lay.W / lay.H < ratio - 0.01; i++) {
+    const w = Math.min(2400, Math.ceil(lay.H * ratio));
+    if (w <= lay.W) break;
+    lay = layoutChart(p, { width: w });
+  }
+  return lay;
+}
+
+const hex6 = c => {
+  c = String(c || '#000000').trim().replace('#', '');
+  if (c.length === 3) c = c.split('').map(ch => ch + ch).join('');
+  return /^[0-9a-f]{6}$/i.test(c) ? c.toUpperCase() : '000000';
+};
+const PPTX_DASH = d => !d ? null : (+String(d).split(' ')[0] <= 2 ? 'sysDot' : 'dash');
+
+/* Convierte las capas del diagrama en objetos de la diapositiva. Devuelve los grupos que hay que formar. */
+function drawPptxSlide(pptx, slide, lay, p) {
+  const k = Math.min((SLIDE_W - 2 * SLIDE_M) / lay.W, (SLIDE_H - 2 * SLIDE_M) / lay.H); // pulgadas por px
+  const ox = (SLIDE_W - lay.W * k) / 2, oy = (SLIDE_H - lay.H * k) / 2;
+  const X = v => ox + v * k, Y = v => oy + v * k, L = v => v * k, PT = v => Math.max(0.25, v * k * 72);
+  const face = (lay.font.split(',')[0] || 'Calibri').replace(/["']/g, '').trim();
+  const S_ = pptx.ShapeType;
+  const byId = itemMap(p), lanes = new Map(p.lanes.map(l => [l.id, l.name]));
+  slide.background = { color: hex6(lay.bg) };
+
+  let ctx = null; const groups = []; let nameN = 0;
+  const nm = label => (ctx ? ctx.token : '') + (label || 'Forma ' + (++nameN));
+  const fillOf = (c, op) => c && c !== 'none' ? { color: hex6(c), ...(op != null && op < 1 ? { transparency: Math.round((1 - op) * 100) } : {}) } : undefined;
+  const lineOf = s => s.stroke && s.stroke !== 'none' && s.stroke !== 'transparent'
+    ? { color: hex6(s.stroke), width: PT(s.sw || 1), ...(PPTX_DASH(s.dash) ? { dashType: PPTX_DASH(s.dash) } : {}), ...(s.opacity != null && s.opacity < 1 ? { transparency: Math.round((1 - s.opacity) * 100) } : {}) }
+    : undefined;
+  /* forma libre: puntos en px absolutos → caja + puntos relativos en pulgadas */
+  const cust = (pts, opts, label, closed) => {
+    let x0 = Math.min(...pts.map(q => q[0])), y0 = Math.min(...pts.map(q => q[1]));
+    let w = Math.max(...pts.map(q => q[0])) - x0, h = Math.max(...pts.map(q => q[1])) - y0;
+    if (w < 1) { x0 -= 0.5; w = 1; } if (h < 1) { y0 -= 0.5; h = 1; } // PowerPoint no admite cajas de tamaño cero
+    const points = pts.map(([x, y]) => ({ x: L(x - x0), y: L(y - y0) }));
+    if (closed) points.push({ close: true });
+    slide.addShape(S_.custGeom, { x: X(x0), y: Y(y0), w: L(w), h: L(h), points, objectName: nm(label), ...opts });
+  };
+  const box = (shape, x, y, w, h, opts, label) =>
+    slide.addShape(shape, { x: X(x), y: Y(y), w: L(Math.max(w, 0.5)), h: L(Math.max(h, 0.5)), objectName: nm(label), ...opts });
+
+  const marker = (s, label) => {
+    const { cx, cy, r } = s; const paint = { fill: fillOf(s.fill), line: s.stroke ? { color: hex6(s.stroke), width: PT(s.sw || 1) } : undefined };
+    switch (s.shape) {
+      case 'circle': return box(S_.ellipse, cx - r * .85, cy - r * .85, r * 1.7, r * 1.7, paint, label);
+      case 'square': { const h = r * .78; return box(S_.roundRect, cx - h, cy - h, 2 * h, 2 * h, { ...paint, rectRadius: L(r * .15) }, label); }
+      case 'triangle': return box(S_.triangle, cx - r * .95, cy - r, r * 1.9, r * 1.72, paint, label);
+      case 'triangleDown': return box(S_.triangle, cx - r * .95, cy - r * .72, r * 1.9, r * 1.72, { ...paint, flipV: true }, label);
+      case 'star': {
+        const pts = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .48 : r * 1.12; pts.push([cx + rr * Math.cos(a), cy + rr * Math.sin(a) + r * .08]); }
+        return cust(pts, paint, label, true);
+      }
+      case 'hexagon': { const pts = []; for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; pts.push([cx + r * .95 * Math.cos(a), cy + r * .95 * Math.sin(a)]); } return cust(pts, paint, label, true); }
+      case 'flag': {
+        const x0 = cx - r * .55, top = cy - r, bot = cy + r;
+        box(S_.roundRect, x0 - r * .11, top, r * .22, bot - top, { fill: fillOf(s.fill), rectRadius: L(r * .1) }, label + ' (asta)');
+        return cust([[x0, top], [x0 + r * 1.45, top + r * .48], [x0, top + r * .98]], paint, label, true);
+      }
+      case 'check':
+        box(S_.ellipse, cx - r * .9, cy - r * .9, r * 1.8, r * 1.8, paint, label);
+        return cust([[cx - r * .42, cy + r * .02], [cx - r * .1, cy + r * .34], [cx + r * .45, cy - r * .3]],
+          { line: { color: hex6(s.on || '#ffffff'), width: PT(Math.max(1.6, r * .22)) } }, label + ' (marca)', false);
+      default: return box(S_.diamond, cx - r, cy - r, 2 * r, 2 * r, paint, label);
+    }
+  };
+
+  const text = (s, label) => {
+    const runs = s.runs.filter(r => r.text);
+    if (!runs.length) return;
+    const w = runs.reduce((a, r) => a + textW(r.text, r.size, r.weight, lay.font) + (r.dx || 0), 0) * 1.12 + 6;
+    const size = Math.max(...runs.map(r => r.size));
+    const h = size * 1.6, cy = s.y - size * 0.36;
+    const x = s.anchor === 'middle' ? s.x - w / 2 : s.anchor === 'end' ? s.x - w : s.x;
+    const parts = runs.map((r, i) => ({
+      text: (i && r.dx ? ' '.repeat(Math.max(1, Math.round(r.dx / (r.size * .3)))) : '') + r.text,
+      options: { fontFace: face, fontSize: Math.round(PT(r.size) * 2) / 2, bold: (r.weight || 400) >= 600, color: hex6(r.fill) },
+    }));
+    slide.addText(parts, {
+      x: X(x), y: Y(cy - h / 2), w: L(w), h: L(h), margin: 0, wrap: false, valign: 'middle',
+      align: s.anchor === 'middle' ? 'center' : s.anchor === 'end' ? 'right' : 'left',
+      objectName: nm(label || 'Texto: ' + runs.map(r => r.text).join(' ')),
+    });
+  };
+
+  const draw = s => {
+    if (s.ui) return;
+    switch (s.t) {
+      case 'rect': {
+        if (!s.fill || s.fill === 'none') return;
+        let { x, y, w, h } = s; const rx = s.rx || 0;
+        if (s.clip) { // barra de avance: se mete dentro de las esquinas redondeadas de la barra
+          const c = s.clip, cr = c.rx || 0, dy = Math.max(0, cr - h / 2), ins = cr > h / 2 ? cr - Math.sqrt(Math.max(0, cr * cr - dy * dy)) : 0;
+          x = Math.max(x, c.x + ins); w = Math.min(s.x + s.w, c.x + c.w - ins) - x; if (w <= 0) return;
+        }
+        const shape = s.corners === 'top' && rx ? S_.round2SameRect : rx ? S_.roundRect : S_.rect;
+        const opts = { fill: fillOf(s.fill, s.fillOpacity), line: lineOf(s) };
+        if (rx && s.corners !== 'top') opts.rectRadius = L(Math.min(rx, w / 2, h / 2));
+        return box(shape, x, y, w, h, opts, ctx ? ctx.label(s) : null);
+      }
+      case 'line': {
+        const x = Math.min(s.x1, s.x2), y = Math.min(s.y1, s.y2);
+        const flipV = (s.x2 - s.x1) * (s.y2 - s.y1) < 0;
+        return slide.addShape(S_.line, { x: X(x), y: Y(y), w: L(Math.abs(s.x2 - s.x1)), h: L(Math.abs(s.y2 - s.y1)), flipV, line: lineOf(s), objectName: nm('Línea') });
+      }
+      case 'text': return text(s, ctx ? ctx.text(s) : null);
+      case 'marker': return marker(s, ctx ? ctx.markerLabel : 'Hito');
+      case 'diamond': return marker({ ...s, shape: 'diamond' }, 'Hito');
+      case 'circle': return box(S_.ellipse, s.cx - s.r, s.cy - s.r, 2 * s.r, 2 * s.r, { fill: fillOf(s.fill), line: lineOf(s) }, nm('Círculo'));
+      case 'poly': {
+        if (s.closed) { if (ctx && ctx.arrow) return; return cust(s.pts, { fill: fillOf(s.fill) }, null, true); }
+        if (ctx && ctx.arrow) { // la punta pasa a ser la punta de flecha nativa de la línea
+          const pts = s.pts.slice(), [px, py] = pts[pts.length - 2], [qx, qy] = pts[pts.length - 1];
+          const len = Math.hypot(qx - px, qy - py) || 1; pts[pts.length - 1] = [qx + (qx - px) / len * 5, qy + (qy - py) / len * 5];
+          return cust(pts, { line: { ...lineOf(s), endArrowType: 'triangle' } }, ctx.arrow, false);
+        }
+        return cust(s.pts, { line: lineOf(s) }, null, false);
+      }
+      case 'group': {
+        if (s.link) {
+          const l = p.links.find(v => v.id === s.link) || {};
+          const a = byId.get(l.from), b = byId.get(l.to);
+          ctx = { token: '', arrow: `Dependencia: ${a ? a.name : '?'} → ${b ? b.name : '?'} (${LINK_NAME[l.type] || ''})` };
+          s.children.forEach(draw); ctx = null; return;
+        }
+        const it = byId.get(s.id); const kind = it && it.type === 'milestone' ? 'Hito' : 'Tarea';
+        const name = it ? it.name || '(sin nombre)' : '';
+        const token = `g${groups.length}::`;
+        groups.push({ token, name: `${kind}: ${name}${it && lanes.get(it.lane) ? ` · ${lanes.get(it.lane)}` : ''}` });
+        let n = 0;
+        ctx = {
+          token, markerLabel: `Marcador: ${name}`,
+          label: () => n++ ? `Avance: ${name}` : `Barra: ${name}`,
+          text: t => t.runs.some(r => r.text === name) ? `Etiqueta: ${name}` : `Fechas: ${name}`,
+        };
+        s.children.forEach(draw); ctx = null; return;
+      }
+    }
+  };
+  lay.layers.forEach(layer => layer.forEach(draw));
+  return groups;
+}
+
+/* Agrupa en PowerPoint las piezas de cada tarea o hito (barra + etiquetas) para moverlas juntas.
+   PptxGenJS no crea grupos: se envuelven las formas en <p:grpSp> dentro del XML de la diapositiva. */
+function groupPptxShapes(xml, groups) {
+  const names = new Map(groups.map(g => [g.token, g.name]));
+  let res = '', last = 0, cur = null, gid = 100000;
+  const flush = () => {
+    if (!cur) return;
+    const it = cur.items;
+    if (it.length === 1) res += it[0].xml;
+    else {
+      const x0 = Math.min(...it.map(i => i.x)), y0 = Math.min(...it.map(i => i.y));
+      const w = Math.max(...it.map(i => i.x + i.cx)) - x0, h = Math.max(...it.map(i => i.y + i.cy)) - y0;
+      res += `<p:grpSp><p:nvGrpSpPr><p:cNvPr id="${gid++}" name="${esc(names.get(cur.token) || 'Grupo')}"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>`
+        + `<p:grpSpPr><a:xfrm><a:off x="${x0}" y="${y0}"/><a:ext cx="${w}" cy="${h}"/><a:chOff x="${x0}" y="${y0}"/><a:chExt cx="${w}" cy="${h}"/></a:xfrm></p:grpSpPr>`
+        + it.map(i => i.xml).join('') + '</p:grpSp>';
+    }
+    cur = null;
+  };
+  for (const m of xml.matchAll(/<p:sp>[\s\S]*?<\/p:sp>/g)) {
+    const between = xml.slice(last, m.index);
+    if (between) { flush(); res += between; }
+    last = m.index + m[0].length;
+    const t = /name="(g\d+::)/.exec(m[0]), token = t ? t[1] : null;
+    const sp = token ? m[0].replace(`name="${token}`, 'name="') : m[0];
+    if (!token) { flush(); res += sp; continue; }
+    if (cur && cur.token !== token) flush();
+    if (!cur) cur = { token, items: [] };
+    const o = /<a:off x="(-?\d+)" y="(-?\d+)"\/>\s*<a:ext cx="(\d+)" cy="(\d+)"\/>/.exec(sp) || [0, 0, 0, 0, 0];
+    cur.items.push({ xml: sp, x: +o[1], y: +o[2], cx: +o[3], cy: +o[4] });
+  }
+  flush();
+  return res + xml.slice(last);
+}
+
+async function exportPPTX(p) {
+  await loadPptxLib();
+  const pptx = new window.PptxGenJS();
+  pptx.layout = 'LAYOUT_WIDE';
+  pptx.title = p.title || 'Timeline'; pptx.subject = p.subtitle || ''; pptx.company = 'Timeline Studio';
+  const lay = pptxLayout(p);
+  const slide = pptx.addSlide();
+  const groups = drawPptxSlide(pptx, slide, lay, p);
+  const buf = await pptx.write({ outputType: 'arraybuffer' });
+  const zip = await window.JSZip.loadAsync(buf);
+  const f = 'ppt/slides/slide1.xml';
+  zip.file(f, groupPptxShapes(await zip.file(f).async('string'), groups)
+    .replace(/<a:tailEnd type="triangle"\/>/g, '<a:tailEnd type="triangle" w="med" len="med"/>'));
+  return zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', compression: 'DEFLATE' });
 }
 
 function parseCSV(text) {
