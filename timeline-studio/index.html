@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Timeline Studio</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231e3a5f'/%3E%3Crect x='6' y='9' width='14' height='4' rx='2' fill='%2360a5fa'/%3E%3Crect x='11' y='15' width='15' height='4' rx='2' fill='%2334d399'/%3E%3Crect x='8' y='21' width='10' height='4' rx='2' fill='%23fbbf24'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#1e3a5f"/><rect x="6" y="9" width="14" height="4" rx="2" fill="#60a5fa"/><rect x="11" y="15" width="15" height="4" rx="2" fill="#34d399"/><rect x="8" y="21" width="10" height="4" rx="2" fill="#fbbf24"/></svg>
+      <span>Timeline Studio</span>
+    </div>
+    <div class="folder" id="folderStatus"></div>
+    <div class="spacer"></div>
+    <span id="saveStatus" class="save-status"></span>
+    <div class="btn-group">
+      <button id="undoBtn" class="icon" title="Deshacer (Ctrl+Z)" disabled>↶</button>
+      <button id="redoBtn" class="icon" title="Rehacer (Ctrl+Y)" disabled>↷</button>
+    </div>
+    <button id="importBtn" title="Importar tareas desde un CSV (Excel)">Importar CSV</button>
+    <input type="file" id="importFile" accept=".csv,.txt,text/csv" hidden>
+    <div class="menu">
+      <button id="exportBtn" class="primary">Exportar ▾</button>
+      <div class="menu-list" id="exportMenu" hidden>
+        <button data-export="png">Imagen PNG (alta resolución)</button>
+        <button data-export="svg">Imagen vectorial SVG</button>
+        <button data-export="csv">Datos CSV (Excel)</button>
+        <button data-export="json">Proyecto JSON</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="side-head">
+        <h2>Proyectos</h2>
+        <button id="newProjectBtn" class="primary small">+ Nuevo</button>
+      </div>
+      <ul id="projectList" class="project-list"></ul>
+      <button id="sampleBtn" class="link">Crear proyecto de ejemplo</button>
+    </aside>
+
+    <main id="main">
+      <section id="welcome" class="welcome"></section>
+
+      <section id="editor" class="editor" hidden>
+        <div class="project-head">
+          <div class="titles">
+            <input id="pTitle" class="p-title" placeholder="Título del proyecto" aria-label="Título">
+            <input id="pSub" class="p-sub" placeholder="Subtítulo (opcional)" aria-label="Subtítulo">
+          </div>
+          <div class="p-actions">
+            <span id="pFile" class="p-file"></span>
+            <button id="dupProjectBtn" class="small">Duplicar</button>
+            <button id="delProjectBtn" class="small danger">Eliminar</button>
+          </div>
+        </div>
+
+        <div class="chart-wrap" id="chartWrap"><div id="chart"></div></div>
+
+        <div class="splitter" id="splitter" title="Arrastra para cambiar el tamaño"></div>
+        <div class="panel">
+          <nav class="tabs">
+            <button data-tab="items" class="active">Tareas e hitos</button>
+            <button data-tab="lanes">Carriles</button>
+            <button data-tab="style">Estilo</button>
+            <div class="spacer"></div>
+            <div class="tab-actions" data-for="items">
+              <button id="addTaskBtn" class="small">+ Tarea</button>
+              <button id="addMilestoneBtn" class="small">+ Hito</button>
+              <button id="sortBtn" class="small">Ordenar por fecha</button>
+            </div>
+            <div class="tab-actions" data-for="lanes" hidden>
+              <button id="addLaneBtn" class="small">+ Carril</button>
+            </div>
+          </nav>
+          <div class="tab-body" id="tab-items"></div>
+          <div class="tab-body" id="tab-lanes" hidden></div>
+          <div class="tab-body" id="tab-style" hidden></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>
