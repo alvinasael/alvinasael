@@ -611,11 +611,12 @@ async function openProject(file) {
   await flushSave();
   try {
     const p = normalize(await S.store.read(file));
-    S.file = file; S.p = p; S.sel = null; S.selLink = null; S.undo = []; S.redo = []; S.snap = JSON.stringify(p);
+    S.file = file; S.p = p; S.sel = null; S.selLink = null; S.undo = []; S.redo = []; S.snap = JSON.stringify(p); S.srcChanged = false;
     localStorage.setItem('ts:last:' + S.store.kind + ':' + S.store.name, file);
     $('#welcome').hidden = true; $('#editor').hidden = false;
     setStatus(S.store.kind === 'folder' ? 'Guardado en carpeta' : 'Guardado en navegador');
     renderAll();
+    checkSourceChanged();
   } catch (e) { toast(`No se pudo abrir ${file}: ${e.message}`, true); }
 }
 async function duplicateProject() {
@@ -685,7 +686,7 @@ function renderAll() {
   if (!S.p) return;
   $('#pTitle').value = S.p.title; $('#pSub').value = S.p.subtitle;
   $('#pFile').textContent = S.store.kind === 'folder' ? S.file : '';
-  renderProjectList(); renderPanel(); renderChart(); updateUndoButtons();
+  renderProjectList(); renderPanel(); renderChart(); updateUndoButtons(); renderSourceBar();
 }
 
 function renderFolderStatus() {
@@ -1762,6 +1763,12 @@ async function exportAs(kind) {
     toast('Generando PowerPoint…');
     try { download(await exportPPTX(S.p), baseName() + '.pptx'); toast('PowerPoint exportado: cada barra, hito y texto se puede editar.'); }
     catch (err) { console.error(err); toast('No se pudo generar el PowerPoint: ' + err.message, true); }
+  } else if (kind === 'xlsx') {
+    try { download(await exportXLSX(S.p), baseName() + '.xlsx'); }
+    catch (err) { console.error(err); toast('No se pudo generar el Excel: ' + err.message, true); }
+  } else if (kind === 'mspxml') {
+    download(new Blob([mspWrite(S.p)], { type: 'application/xml' }), baseName() + '.xml');
+    toast('XML de MS Project exportado: ábrelo en Project con Archivo → Abrir.');
   } else if (kind === 'json') {
     download(new Blob([JSON.stringify({ ...S.p, updated: new Date().toISOString() }, null, 2)], { type: 'application/json' }), baseName() + FILE_EXT);
   }
@@ -1998,77 +2005,22 @@ function parseCSV(text) {
   if (cur || row.length) { row.push(cur); rows.push(row); }
   return rows.filter(r => r.some(v => v.trim()));
 }
-function parseDate(v) {
+function parseDate(v, dmy = false) {
   v = String(v || '').trim(); if (!v) return null;
+  v = v.replace(/^[a-záéíóúñ.]+,?\s+(?=\d)/i, ''); // día de la semana delante: "lun 4/1/27", "Mon 1/4/27"
   let m;
   if ((m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/.exec(v))) return fromDay(dayOf(+m[1], +m[2] - 1, +m[3]));
-  if ((m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/.exec(v))) {
+  if ((m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})(?:[\sT]+\d{1,2}:\d{2}.*)?$/i.exec(v))) {
     let a = +m[1], b = +m[2], y = +m[3]; if (y < 100) y += 2000;
-    // Por defecto M/D/AAAA (Excel en EE. UU./PR); si el primer número > 12 se interpreta como D/M/AAAA
-    const [mo, d] = a > 12 ? [b, a] : [a, b];
+    // Por defecto M/D/AAAA (Excel en EE. UU./PR); D/M/AAAA si el primer número > 12 o si así viene el archivo (dmy)
+    const [mo, d] = a > 12 ? [b, a] : b > 12 ? [a, b] : dmy ? [b, a] : [a, b];
     if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
     return fromDay(dayOf(y, mo - 1, d));
   }
-  if (/^\d{5}$/.test(v)) return fromDay(+v - 25569); // número de serie de Excel
+  if (/^\d{5}(\.\d+)?$/.test(v)) return fromDay(Math.floor(+v) - 25569); // número de serie de Excel
   const t = Date.parse(v); if (!isNaN(t)) { const d = new Date(t); return fromDay(dayOf(d.getFullYear(), d.getMonth(), d.getDate())); }
   return null;
 }
-async function importCSV(file) {
-  if (!S.store) { toast('Primero conecta una carpeta o usa el navegador.', true); return; }
-  const rows = parseCSV(await file.text());
-  if (rows.length < 2) { toast('El CSV no tiene filas de datos.', true); return; }
-  const norm = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
-  const head = rows[0].map(norm);
-  const col = keys => { const ex = head.findIndex(h => keys.includes(h)); return ex >= 0 ? ex : head.findIndex(h => keys.some(k => k.length > 2 && h.includes(k))); };
-  const C = {
-    name: col(['nombre', 'name', 'tarea', 'task', 'titulo', 'title', 'actividad']),
-    type: col(['tipo', 'type']),
-    start: col(['inicio', 'start', 'comienzo', 'desde', 'fecha']),
-    end: col(['fin', 'end', 'final', 'hasta', 'termino', 'finish']),
-    lane: col(['carril', 'lane', 'swimlane', 'grupo', 'group', 'fase', 'phase', 'equipo', 'team']),
-    progress: col(['progreso', 'progress', 'avance', '%', 'complete']),
-    color: col(['color']),
-    icon: col(['forma', 'icono', 'icon', 'shape', 'simbolo']),
-    pred: col(['predecesoras', 'predecesora', 'predecessors', 'predecessor', 'dependencias', 'depende de']),
-  };
-  if (C.start < 0) { toast('No encontré una columna de fecha de inicio (“Inicio” o “Start”).', true); return; }
-  if (C.name < 0) C.name = 0;
-  if (!S.p) await createProject(file.name.replace(/\.(csv|txt)$/i, ''));
-  if (!S.p) return;
-  const laneByName = new Map(S.p.lanes.map(l => [norm(l.name), l]));
-  let added = 0, skipped = 0, linksAdded = 0, linkErrors = 0;
-  const rowId = new Map(); const preds = [];
-  for (const [ri, r] of rows.slice(1).entries()) {
-    const start = parseDate(r[C.start]); if (!start) { skipped++; continue; }
-    let end = C.end >= 0 ? parseDate(r[C.end]) : null;
-    const tRaw = C.type >= 0 ? norm(r[C.type] || '') : '';
-    const type = /hito|milestone/.test(tRaw) || (!tRaw && !end) ? 'milestone' : 'task';
-    if (!end || toDay(end) < toDay(start)) end = start;
-    let lane = '';
-    const ln = C.lane >= 0 ? (r[C.lane] || '').trim() : '';
-    if (ln) { let l = laneByName.get(norm(ln)); if (!l) { l = { id: uid(), name: ln, color: null }; S.p.lanes.push(l); laneByName.set(norm(ln), l); } lane = l.id; }
-    const color = C.color >= 0 && /^#[0-9a-f]{6}$/i.test((r[C.color] || '').trim()) ? r[C.color].trim() : null;
-    const nid = uid(); rowId.set(ri + 1, nid);
-    if (C.pred >= 0 && (r[C.pred] || '').trim()) preds.push([nid, r[C.pred]]);
-    const iconRaw = C.icon >= 0 ? norm(r[C.icon] || '') : '';
-    const icon = MS_ICON_ALIASES[iconRaw] || (MS_ICONS[iconRaw] ? iconRaw : null);
-    S.p.items.push({ id: nid, type, name: (r[C.name] || '').trim(), start, end: type === 'milestone' ? start : end, lane, progress: clamp(parseInt(C.progress >= 0 ? r[C.progress] : 0) || 0, 0, 100), color, icon: type === 'milestone' ? icon : null });
-    added++;
-  }
-  // Las predecesoras del CSV se refieren al número de fila de datos del propio CSV
-  for (const [to, txt] of preds) {
-    let list; try { list = parsePred(txt); } catch { linkErrors++; continue; }
-    for (const t of list) {
-      const from = rowId.get(t.row);
-      if (!from || from === to || S.p.links.some(l => l.from === from && l.to === to) || wouldCycle(S.p, from, to)) { linkErrors++; continue; }
-      S.p.links.push({ id: uid(), from, to, type: t.type, lag: t.lag }); linksAdded++;
-    }
-  }
-  if (linksAdded && S.p.settings.scheduleMode === 'auto') absorbSlack(S.p); // respetar las fechas del archivo
-  S.tab = 'items'; changed();
-  toast(`Importados ${added} elemento(s)` + (linksAdded ? ` y ${linksAdded} dependencia(s)` : '') + (skipped ? ` · ${skipped} fila(s) sin fecha válida omitidas` : '') + (linkErrors ? ` · ${linkErrors} predecesora(s) no válidas` : ''));
-}
-
 /* ================================================================ eventos */
 function bindUI() {
   document.addEventListener('click', e => {
@@ -2099,8 +2051,8 @@ function bindUI() {
   $('#redoBtn').addEventListener('click', redo);
   $('#exportBtn').addEventListener('click', () => { $('#exportMenu').hidden = !$('#exportMenu').hidden; });
   $('#exportMenu').addEventListener('click', e => { const k = e.target.closest('[data-export]')?.dataset.export; if (k) { $('#exportMenu').hidden = true; exportAs(k); } });
-  $('#importBtn').addEventListener('click', () => $('#importFile').click());
-  $('#importFile').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) importCSV(f); });
+  $('#importBtn').addEventListener('click', pickImportFile);
+  $('#importFile').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) openImport(f); });
 
   $('#pTitle').addEventListener('input', e => { S.p.title = e.target.value; live(); });
   $('#pTitle').addEventListener('change', e => { S.p.title = e.target.value.trim() || 'Sin título'; e.target.value = S.p.title; changed({ panel: false }); });

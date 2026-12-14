@@ -70,11 +70,8 @@ Corre completamente en el navegador, sin servidor ni instalación, y guarda cada
   (pequeño, mediano, grande). Las flechas entran y salen de los hitos en vertical para no tachar sus etiquetas.
 - **Temas** (Océano, Corporativo, Atardecer, Bosque, Oscuro), tipografía, forma de las barras, línea de **Hoy**.
 - **Deshacer / Rehacer** (Ctrl+Z / Ctrl+Y). **Supr** borra el elemento seleccionado.
-- **Importar CSV** desde Excel. Columnas reconocidas, en español o inglés:
-  `Nombre, Tipo, Inicio, Fin, Carril, Progreso, Predecesoras, Color, Forma` (la forma en español o inglés: Estrella, Bandera, Check…). Las predecesoras usan el número de fila de datos
-  del CSV (la primera fila después del encabezado es la 1). Los separadores `,` y `;` funcionan, y las fechas pueden ir como
-  `AAAA-MM-DD`, `M/D/AAAA` o número de serie de Excel. Una fila sin fecha de fin se importa como hito.
-- **Exportar** a PowerPoint editable, PNG (alta resolución), SVG (vectorial), CSV y JSON.
+- **Importar** desde Excel (.xlsx), CSV o MS Project (.xml). Ver [Excel y MS Project](#excel-y-ms-project).
+- **Exportar** a PowerPoint editable, Excel (.xlsx), MS Project (.xml), PNG (alta resolución), SVG (vectorial), CSV y JSON.
 - **PowerPoint editable (.pptx)**: una diapositiva panorámica (16:9) donde cada barra, hito, texto y flecha es un
   objeto nativo de PowerPoint, no una imagen. Puedes cambiar colores, textos y posiciones directamente en PowerPoint.
   - Cada tarea o hito es un **grupo** (barra + nombre + fechas) que se mueve de una pieza; con doble clic editas una
@@ -85,6 +82,60 @@ Corre completamente en el navegador, sin servidor ni instalación, y guarda cada
   - Si el diagrama es alto, la app lo ensancha para aprovechar la diapositiva. La letra usa la misma fuente del tema
     (Segoe UI, Georgia o Consolas).
   - Funciona sin internet: la librería PptxGenJS va incluida en `vendor/`.
+
+## Excel y MS Project
+
+### Importar
+
+Botón **Importar** (arriba a la derecha). Acepta:
+
+- **Excel (.xlsx)**: se lee directamente, sin convertir a CSV. Las fechas reales de Excel, los porcentajes y los textos
+  funcionan. Si el libro tiene varias hojas, eliges cuál.
+- **CSV** (`,` o `;`).
+- **MS Project (.xml)**: en Project usa *Archivo → Guardar como → XML*. El formato `.mpp` es cerrado y no se puede
+  leer desde el navegador.
+
+Antes de importar se abre una pantalla con las **columnas** detectadas solas (en español o inglés: Nombre / Task Name,
+Inicio / Comienzo / Start, Fin / Finish, Carril / Fase / Equipo, % completado, Predecesoras, ID…). Puedes cambiarlas,
+elegir el **formato de fecha** (Mes/Día o Día/Mes; se detecta por las propias fechas) y ver una **vista previa**.
+La fila de encabezados se busca sola aunque haya filas de título encima.
+
+- Las predecesoras usan la sintaxis de MS Project: `3`, `5CC+2d`, `4FS+2 days`. Se refieren a la columna **ID** si
+  existe y es numérica, o al número de fila de datos (la primera fila después del encabezado es la 1).
+- Una fila sin fecha de fin (y sin columna Tipo) se importa como hito. También se reconocen las columnas
+  `Tipo` (Tarea / Hito) y `Hito` (Sí / No).
+- Desde MS Project: las **tareas resumen de primer nivel** (fases) se convierten en **carriles**, y sus tareas van en ese carril.
+  Las tareas resumen de niveles inferiores no se dibujan, pero sus tareas sí. Se importan los hitos, el % completado,
+  las dependencias (tipo y desfase) y el **calendario**: días laborables y excepciones no laborables (feriados).
+- Destino: **proyecto nuevo** o **agregar al proyecto abierto**.
+
+### Vincular y sincronizar
+
+Con la casilla **Mantener vinculado** (marcada por defecto), el proyecto recuerda su archivo de origen:
+
+- Una barra bajo el título muestra *Vinculado a plan.xlsx*. Cuando el archivo cambia, la barra lo avisa
+  (*el archivo cambió*) y el botón pasa a **Revisar cambios**. La app lo comprueba al volver a la ventana y cada 15 segundos.
+- **Revisar cambios / Sincronizar** muestra la lista antes de aplicar nada: tareas **nuevas**, **modificadas**
+  (con el antes y el después: fechas, nombre, carril, avance), las que **ya no están** en el archivo (puedes
+  quitarlas o dejarlas como elementos propios) y los cambios en **dependencias**.
+- Al aplicar se conservan el diseño y los ajustes del timeline: colores propios, formas de hito, orden, estilo y
+  los elementos que agregaste a mano. Las tareas nuevas se colocan detrás de la que las precede en el archivo.
+- Cada elemento se reconoce por la columna **ID** (o el **UID** de MS Project). Si no hay ID, por el nombre. Si
+  renumeras los ID, se intenta también por nombre.
+- Los proyectos vinculados empiezan en programación **Manual**: las fechas vienen del archivo. Puedes cambiarla en Estilo.
+- Dónde se busca el archivo: el que elegiste al importar (Chrome/Edge lo recuerdan; puede pedir permiso de lectura una
+  vez por sesión) o, con carpeta conectada, un archivo con el mismo nombre en esa carpeta. Si no lo encuentra, te pide
+  elegirlo. **Desvincular** quita el vínculo y deja los elementos.
+- La sincronización es en un sentido: del archivo al timeline. Para llevar cambios del timeline a Excel o Project,
+  exporta.
+
+### Exportar
+
+- **Excel (.xlsx)**: hoja *Tareas* con `#, Nombre, Tipo, Inicio, Fin, Duración (días), Carril, Progreso, Predecesoras,
+  Color, Forma`. Las fechas son fechas reales de Excel, con encabezado fijo y filtros. Se puede volver a importar (y vincular).
+- **MS Project (.xml)**: se abre en Project con *Archivo → Abrir*. Los carriles pasan a ser tareas resumen; las tareas
+  llevan la duración en días laborables, el % completado, las dependencias con su tipo y desfase, y la restricción
+  *No comenzar antes del* para conservar sus fechas. Incluye el calendario (días laborables y feriados).
 
 ## Formato del archivo
 
@@ -112,6 +163,9 @@ En `links`, `type` es `FS` (fin a comienzo), `SS` (comienzo a comienzo), `FF` (f
 En `settings`: `scheduleMode` (`auto`, `push` u `off`), `useWorkdays`, `workdays` (0 = domingo … 6 = sábado) y
 `holidays` (`[{ "date": "2027-01-06", "name": "Día de Reyes" }]`).
 
+Un proyecto vinculado guarda además `source` (archivo, tipo `xlsx` / `csv` / `msp`, hoja, columnas elegidas y fecha de la
+última sincronización), y cada elemento importado lleva `src`, su clave en el archivo (`id:12`, `uid:57` o `n:nombre`).
+
 ## Arquitectura del diagrama
 
 ```
@@ -124,6 +178,7 @@ proyecto (.timeline.json) ──► layoutChart()  ──► lista de figuras si
 
 - `index.html`: estructura de la interfaz
 - `styles.css`: estilos
+- `interop.js`: Excel (.xlsx, lectura y escritura), MS Project XML, pantalla de importación, vínculo y sincronización
 - `app.js`: lógica: almacenamiento, editor, dependencias, cálculo de posiciones (`layoutChart`), dibujo SVG (`renderSVG`), dibujo PowerPoint (`drawPptxSlide`), importar y exportar
 - `start.bat` / `start.sh`: lanzadores con servidor local
-- `vendor/`: librerías de terceros incluidas (PptxGenJS para PowerPoint), con sus licencias
+- `vendor/`: librerías de terceros incluidas (PptxGenJS para PowerPoint, con JSZip, que también se usa para leer y escribir .xlsx), con sus licencias
