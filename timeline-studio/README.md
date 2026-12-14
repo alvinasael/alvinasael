@@ -24,9 +24,19 @@ Corre completamente en el navegador, sin servidor ni instalación, y guarda cada
 3. Los cambios se guardan automáticamente. Usa **Ctrl+S** para forzar el guardado.
 4. La app recuerda la carpeta. Por seguridad, el navegador pide confirmar el acceso cada vez que vuelves a abrirla
    (botón **Reconectar**).
+5. Las plantillas propias se guardan en la subcarpeta `plantillas/` como `nombre.template.json`. Si compartes la
+   carpeta, todo el equipo ve las mismas plantillas. Sin carpeta, se guardan en el navegador.
 
 ## Funciones
 
+- **Plantillas** (botón **+ Nuevo**): el proyecto puede empezar en blanco o desde una plantilla. Hay cinco incluidas:
+  Plan de proyecto (Gantt por fases), Roadmap de producto, Sprints ágiles, Calendario de eventos y Lanzamiento de
+  plataforma. Eliges la **fecha de inicio** y la plantilla se mueve a esa fecha: conserva las duraciones en días
+  laborables, las dependencias y el estilo, y el avance empieza en 0 %.
+  - **Guardar como plantilla** (junto al título del proyecto) guarda el estilo, los carriles y, si quieres, las tareas.
+    Tus plantillas aparecen en la galería marcadas como *Mía* y se pueden borrar con ✕.
+  - En la pestaña Estilo, **Aplicar estilo de plantilla** copia solo el aspecto de una plantilla (tema, tipografía,
+    distribución, forma de los hitos…). No toca las fechas, las tareas ni el modo de programación.
 - **Tareas** (barras) e **hitos** (diamantes), con % de avance y color propio.
 - **Carriles (swimlanes)** para agrupar por equipo, fase o responsable.
 - **Hitos generales**: los hitos sin carril aparecen en una banda sobre la escala de tiempo.

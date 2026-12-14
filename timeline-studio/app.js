@@ -255,7 +255,7 @@ const fsSupported = 'showDirectoryPicker' in window;
 const S = {
   store: null, projects: [], file: null, p: null, sel: null, tab: 'items',
   undo: [], redo: [], snap: null, saveTimer: null, pendingDir: null, selLink: null,
-  drag: null, dragRange: null, geom: null,
+  drag: null, dragRange: null, geom: null, userTemplates: [],
 };
 
 function toast(msg, err = false) {
@@ -263,6 +263,268 @@ function toast(msg, err = false) {
   clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, err ? 5000 : 2600);
 }
 function setStatus(txt, err = false) { const s = $('#saveStatus'); s.textContent = txt; s.classList.toggle('err', err); }
+
+/* ================================================================ plantillas */
+/* Una plantilla es un proyecto guardado como punto de partida. Al usarla, todo el plan se traslada a la fecha de
+ * inicio elegida conservando las distancias en días laborables, las duraciones y las dependencias.
+ * Formato de archivo (<nombre>.template.json dentro de la subcarpeta "plantillas"):
+ *   { app: 'timeline-studio-template', version: 1, name, description, created, project: { ...proyecto } } */
+const TPL_EXT = '.template.json';
+const TPL_DIR = 'plantillas';
+const STYLE_KEYS = ['theme', 'font', 'scale', 'layout', 'shape', 'msIcon', 'msSize', 'showToday', 'showDates', 'showProgress', 'showTitle', 'showLinks', 'showNonWork'];
+
+/* Constructor de plantillas incluidas: fechas como desplazamientos en días desde un lunes de referencia */
+function tplBuild({ title, subtitle = '', settings = {}, lanes = [], items = [], links = [] }) {
+  const p = newProject(title); p.subtitle = subtitle;
+  Object.assign(p.settings, settings);
+  const base = toDay('2027-01-04');
+  p.lanes = lanes.map(name => ({ id: uid(), name, color: null }));
+  p.items = items.map(([type, name, s, e, lane, extra = {}]) => ({
+    id: uid(), type: type === 'm' ? 'milestone' : 'task', name, start: fromDay(base + s), end: fromDay(base + (type === 'm' ? s : e)),
+    lane: lane == null ? '' : p.lanes[lane].id, progress: 0, color: null, icon: null, ...extra,
+  }));
+  p.links = links.map(([a, b, type = 'FS', lag = 0]) => ({ id: uid(), from: p.items[a].id, to: p.items[b].id, type, lag }));
+  const cal = calOf(p);
+  p.items.forEach(it => { if (it.type === 'task') placeAt(cal, it, toDay(it.start)); });
+  reschedule(p, 'push'); absorbSlack(p);
+  return p;
+}
+const BUILTIN_TEMPLATES = [
+  {
+    id: 'builtin:gantt', name: 'Plan de proyecto (Gantt)', description: 'Fases de PMBOK con tareas encadenadas: inicio, planificación, ejecución, control y cierre.',
+    make: () => tplBuild({
+      title: 'Plan de proyecto', subtitle: 'Cronograma por fases', settings: { theme: 'corporativo', layout: 'gantt' },
+      lanes: ['Inicio', 'Planificación', 'Ejecución', 'Seguimiento y control', 'Cierre'],
+      items: [
+        ['m', 'Inicio del proyecto', 0, 0, null, { icon: 'flag' }],
+        ['t', 'Acta de constitución', 0, 6, 0], ['t', 'Identificar interesados', 3, 10, 0],
+        ['t', 'Alcance y EDT', 11, 22, 1], ['t', 'Cronograma y presupuesto', 18, 31, 1], ['t', 'Plan de riesgos', 21, 31, 1],
+        ['m', 'Plan aprobado', 32, 32, null, { icon: 'check' }],
+        ['t', 'Ejecución — fase 1', 35, 63, 2], ['t', 'Ejecución — fase 2', 66, 98, 2],
+        ['t', 'Informes de avance', 35, 98, 3], ['t', 'Control de cambios', 35, 98, 3],
+        ['t', 'Entrega y aceptación', 101, 110, 4], ['t', 'Lecciones aprendidas', 108, 115, 4],
+        ['m', 'Cierre del proyecto', 116, 116, null, { icon: 'star' }],
+      ],
+      links: [[0, 1], [1, 3], [3, 4, 'SS', 5], [4, 6], [5, 6], [6, 7], [7, 8], [7, 9, 'SS'], [8, 11], [11, 12, 'SS', 5], [11, 13], [12, 13]],
+    }),
+  },
+  {
+    id: 'builtin:roadmap', name: 'Roadmap de producto', description: 'Un año por carriles de estrategia, producto, ingeniería y marketing, en vista compacta.',
+    make: () => tplBuild({
+      title: 'Roadmap de producto', subtitle: 'Visión a 12 meses',
+      settings: { theme: 'oceano', layout: 'compact', showDates: false, showProgress: false, msIcon: 'star', scheduleMode: 'push' },
+      lanes: ['Estrategia', 'Producto', 'Ingeniería', 'Marketing'],
+      items: [
+        ['t', 'Visión y OKR', 0, 30, 0], ['t', 'Investigación de mercado', 21, 80, 0], ['t', 'Revisión estratégica', 182, 196, 0],
+        ['t', 'Descubrimiento', 28, 90, 1], ['t', 'MVP', 91, 180, 1], ['t', 'Versión 2.0', 203, 330, 1],
+        ['t', 'Plataforma base', 56, 170, 2], ['t', 'Integraciones', 175, 260, 2], ['t', 'Escalabilidad', 266, 350, 2],
+        ['t', 'Campaña de lanzamiento', 154, 196, 3], ['t', 'Programa de referidos', 224, 300, 3],
+        ['m', 'Lanzamiento MVP', 182, 182, null], ['m', 'Versión 2.0 disponible', 332, 332, null],
+      ],
+      links: [[4, 11], [5, 12], [6, 4, 'SS', 25]],
+    }),
+  },
+  {
+    id: 'builtin:agile', name: 'Sprints ágiles', description: 'Dos equipos con sprints de 2 semanas encadenados y versiones de entrega.',
+    make: () => tplBuild({
+      title: 'Plan de sprints', subtitle: 'Sprints de 2 semanas', settings: { theme: 'bosque', layout: 'gantt', showProgress: true, msIcon: 'triangleDown' },
+      lanes: ['Equipo A', 'Equipo B'],
+      items: [
+        ['t', 'Sprint A1', 0, 11, 0], ['t', 'Sprint A2', 14, 25, 0], ['t', 'Sprint A3', 28, 39, 0], ['t', 'Sprint A4', 42, 53, 0],
+        ['t', 'Sprint B1', 0, 11, 1], ['t', 'Sprint B2', 14, 25, 1], ['t', 'Sprint B3', 28, 39, 1], ['t', 'Sprint B4', 42, 53, 1],
+        ['m', 'Versión 1', 42, 42, null], ['m', 'Versión 2', 56, 56, null],
+      ],
+      links: [[0, 1], [1, 2], [2, 3], [4, 5], [5, 6], [6, 7], [2, 8], [6, 8], [3, 9], [7, 9]],
+    }),
+  },
+  {
+    id: 'builtin:events', name: 'Calendario de eventos', description: 'Solo hitos: fechas clave del año en una línea de tiempo limpia.',
+    make: () => tplBuild({
+      title: 'Calendario de eventos', subtitle: 'Fechas clave',
+      settings: { theme: 'atardecer', layout: 'compact', msIcon: 'circle', msSize: 'l', showLinks: false, scheduleMode: 'off', showNonWork: false },
+      items: [
+        ['m', 'Reunión de arranque', 4, 4], ['m', 'Revisión T1', 87, 87], ['m', 'Feria del sector', 130, 130, null, { icon: 'star' }],
+        ['m', 'Revisión T2', 178, 178], ['m', 'Retiro del equipo', 220, 220, null, { icon: 'flag' }], ['m', 'Revisión T3', 269, 269],
+        ['m', 'Conferencia anual', 300, 300, null, { icon: 'star' }], ['m', 'Cierre del año', 346, 346, null, { icon: 'check' }],
+      ],
+    }),
+  },
+  {
+    id: 'builtin:launch', name: 'Lanzamiento de plataforma', description: 'El proyecto de ejemplo: 4 carriles, tareas, hitos y dependencias.',
+    make: () => sampleProject(),
+  },
+];
+
+/* Lleva una plantilla a una fecha de inicio. El elemento más temprano cae en startDay; los demás conservan su
+ * distancia en días laborables, las tareas su duración laboral, y las dependencias se recalculan. */
+function instantiateTemplate(src, title, startDay) {
+  const p = normalize(JSON.parse(JSON.stringify(src)));
+  p.title = title || p.title;
+  const cal = calOf(p);
+  const days = p.items.map(i => toDay(i.start));
+  if (days.length) {
+    const anchor = Math.min(...days), s0 = nextWork(cal, startDay);
+    const delta = s0 - anchor;
+    for (const it of p.items) {
+      const st = toDay(it.start);
+      let ns;
+      if (isWork(cal, st)) ns = endFromStart(cal, s0, workCount(cal, anchor, st) + 1); // n-ésimo día laborable desde s0
+      else ns = st + delta;                                                         // hito en día no laborable
+      if (it.type === 'task') placeAt(cal, it, ns); else it.start = it.end = fromDay(ns);
+    }
+    if (isISO(p.settings.rangeStart)) p.settings.rangeStart = fromDay(toDay(p.settings.rangeStart) + delta);
+    if (isISO(p.settings.rangeEnd)) p.settings.rangeEnd = fromDay(toDay(p.settings.rangeEnd) + delta);
+    reschedule(p);
+  }
+  p.items.forEach(i => { if (i.type === 'task') i.progress = 0; });
+  p.updated = new Date().toISOString();
+  return p;
+}
+
+/* Almacenamiento de plantillas del usuario */
+FolderStore.prototype.tplDir = async function (create) {
+  try { return await this.dir.getDirectoryHandle(TPL_DIR, { create }); } catch { return null; }
+};
+FolderStore.prototype.listTemplates = async function () {
+  const d = await this.tplDir(false); if (!d) return [];
+  const out = [];
+  for await (const [name, h] of d.entries()) {
+    if (h.kind !== 'file' || !name.endsWith(TPL_EXT)) continue;
+    try { const j = JSON.parse(await (await h.getFile()).text()); if (j && j.project) out.push({ ...j, file: name }); } catch { /* archivo dañado: se ignora */ }
+  }
+  return out;
+};
+FolderStore.prototype.writeTemplate = async function (file, data) {
+  const d = await this.tplDir(true);
+  const h = await d.getFileHandle(file, { create: true }); const w = await h.createWritable(); await w.write(JSON.stringify(data, null, 2)); await w.close();
+};
+FolderStore.prototype.removeTemplate = async function (file) { const d = await this.tplDir(false); if (d) await d.removeEntry(file); };
+LocalStore.prototype._tpls = function () { try { return JSON.parse(localStorage.getItem('ts:templates') || '{}'); } catch { return {}; } };
+LocalStore.prototype.listTemplates = async function () { return Object.entries(this._tpls()).map(([file, j]) => ({ ...j, file })); };
+LocalStore.prototype.writeTemplate = async function (file, data) { const a = this._tpls(); a[file] = data; localStorage.setItem('ts:templates', JSON.stringify(a)); };
+LocalStore.prototype.removeTemplate = async function (file) { const a = this._tpls(); delete a[file]; localStorage.setItem('ts:templates', JSON.stringify(a)); };
+
+async function refreshTemplates() {
+  S.userTemplates = [];
+  if (!S.store) return;
+  try { S.userTemplates = (await S.store.listTemplates()).sort((a, b) => (a.name || '').localeCompare(b.name || '')); }
+  catch (e) { console.warn('No se pudieron leer las plantillas', e); }
+}
+function allTemplates() {
+  return [
+    ...BUILTIN_TEMPLATES.map(t => ({ id: t.id, name: t.name, description: t.description, builtin: true, get project() { return t.make(); } })),
+    ...(S.userTemplates || []).map(t => ({ id: 'user:' + t.file, name: t.name || t.file, description: t.description || '', builtin: false, file: t.file, project: t.project })),
+  ];
+}
+
+/* ----- diálogos ----- */
+function openModal(html, { wide = false } = {}) {
+  closeModal();
+  const back = document.createElement('div'); back.className = 'modal-back'; back.id = 'modal';
+  back.innerHTML = `<div class="modal${wide ? ' wide' : ''}" role="dialog" aria-modal="true">${html}</div>`;
+  document.body.appendChild(back);
+  back.addEventListener('mousedown', e => { if (e.target === back) closeModal(); });
+  return back.firstElementChild;
+}
+function closeModal() { const m = $('#modal'); if (m) m.parentNode.removeChild(m); }
+
+function tplThumb(project) {
+  try {
+    const p = normalize(JSON.parse(JSON.stringify(project))); p.settings.showTitle = false; p.settings.showToday = false;
+    return renderSVG(layoutChart(p, { width: 900 }), { interactive: false });
+  } catch (e) { return ''; }
+}
+async function newProjectDialog() {
+  if (!S.store) { toast('Primero conecta una carpeta o elige usar el navegador.', true); return; }
+  await refreshTemplates();
+  const tpls = [{ id: 'blank', name: 'En blanco', description: 'Empieza sin tareas ni carriles.', builtin: true, project: null }, ...allTemplates()];
+  let selected = 'blank';
+  const thumbs = new Map(); const thumbOf = t => { if (!t.project) return '<div class="tpl-blank">+</div>'; if (!thumbs.has(t.id)) thumbs.set(t.id, tplThumb(t.project)); return thumbs.get(t.id); };
+  const card = t => `<button class="tpl-card${t.id === selected ? ' sel' : ''}" data-tpl="${esc(t.id)}" type="button">
+      <div class="tpl-thumb">${thumbOf(t)}</div>
+      <div class="tpl-name">${esc(t.name)}${t.builtin ? '' : ' <span class="tpl-badge">Mía</span>'}</div>
+      <div class="tpl-desc">${esc(t.description)}</div>
+      ${t.builtin ? '' : `<span class="tpl-del" data-del="${esc(t.file)}" title="Eliminar plantilla">✕</span>`}
+    </button>`;
+  const m = openModal(`<h2>Nuevo proyecto</h2>
+    <div class="modal-row">
+      <label>Nombre<input id="npName" value="Nuevo proyecto"></label>
+      <label>Fecha de inicio<input id="npStart" type="date" value="${fromDay(todayDay())}"></label>
+    </div>
+    <div class="tpl-grid" id="npGrid"></div>
+    <div class="modal-actions"><span class="hint" id="npHint"></span><button type="button" data-close>Cancelar</button><button type="button" class="primary" id="npCreate">Crear proyecto</button></div>`, { wide: true });
+  const grid = $('#npGrid', m);
+  const draw = () => { grid.innerHTML = tpls.map(card).join(''); $('#npHint', m).textContent = selected === 'blank' ? '' : 'Todo el plan se trasladará a la fecha de inicio elegida.'; };
+  draw();
+  const name = $('#npName', m); name.focus(); name.select();
+  grid.addEventListener('click', async e => {
+    const del = e.target.closest('[data-del]');
+    if (del) {
+      e.stopPropagation();
+      if (!confirm('¿Eliminar esta plantilla?')) return;
+      await S.store.removeTemplate(del.dataset.del); await refreshTemplates();
+      const i = tpls.findIndex(t => t.file === del.dataset.del); if (i >= 0) tpls.splice(i, 1);
+      if (!tpls.some(t => t.id === selected)) selected = 'blank';
+      draw(); return;
+    }
+    const c = e.target.closest('[data-tpl]'); if (!c) return;
+    selected = c.dataset.tpl;
+    const t = tpls.find(x => x.id === selected);
+    if (t && t.project && (name.value === 'Nuevo proyecto' || tpls.some(x => x.name === name.value))) name.value = t.name;
+    draw();
+  });
+  grid.addEventListener('dblclick', e => { if (e.target.closest('[data-tpl]')) $('#npCreate', m).click(); });
+  $('[data-close]', m).addEventListener('click', closeModal);
+  const create = async () => {
+    const title = name.value.trim() || 'Nuevo proyecto';
+    const start = $('#npStart', m).value; const t = tpls.find(x => x.id === selected);
+    closeModal();
+    if (!t || !t.project) return createProject(title);
+    await createProject(title, instantiateTemplate(t.project, title, isISO(start) ? toDay(start) : todayDay()));
+    toast(`Proyecto creado desde la plantilla “${t.name}”`);
+  };
+  $('#npCreate', m).addEventListener('click', create);
+  m.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') create(); if (e.key === 'Escape') closeModal(); });
+}
+
+async function saveTemplateDialog() {
+  if (!S.p) return;
+  commit();
+  const m = openModal(`<h2>Guardar como plantilla</h2>
+    <label>Nombre de la plantilla<input id="stName" value="${esc(S.p.title)}"></label>
+    <label>Descripción (opcional)<input id="stDesc" placeholder="Para qué sirve esta plantilla"></label>
+    <label class="check"><input type="checkbox" id="stItems" checked> Incluir tareas, hitos y dependencias</label>
+    <p class="hint">Sin esta opción, la plantilla guarda solo el estilo, el calendario y los carriles.<br>
+    Se guarda en ${S.store.kind === 'folder' ? `la subcarpeta <code>${TPL_DIR}/</code> de “${esc(S.store.name)}”` : 'el navegador'}.</p>
+    <div class="modal-actions"><button type="button" data-close>Cancelar</button><button type="button" class="primary" id="stSave">Guardar plantilla</button></div>`);
+  $('#stName', m).focus(); $('#stName', m).select();
+  $('[data-close]', m).addEventListener('click', closeModal);
+  const save = async () => {
+    const name = $('#stName', m).value.trim() || S.p.title; const description = $('#stDesc', m).value.trim();
+    const project = JSON.parse(JSON.stringify(S.p));
+    if (!$('#stItems', m).checked) { project.items = []; project.links = []; }
+    project.items.forEach(i => { if (i.type === 'task') i.progress = 0; });
+    delete project.updated;
+    const file = slug(name) + TPL_EXT;
+    await refreshTemplates();
+    if (S.userTemplates.some(t => t.file === file) && !confirm(`Ya existe una plantilla “${name}”. ¿Reemplazarla?`)) return;
+    try {
+      await S.store.writeTemplate(file, { app: 'timeline-studio-template', version: 1, name, description, created: new Date().toISOString(), project });
+    } catch (e) { toast('No se pudo guardar la plantilla: ' + e.message, true); return; }
+    closeModal(); await refreshTemplates(); if (S.tab === 'style') renderPanel();
+    toast(`Plantilla “${name}” guardada`);
+  };
+  $('#stSave', m).addEventListener('click', save);
+  m.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') save(); if (e.key === 'Escape') closeModal(); });
+}
+
+/* Aplicar solo la apariencia de una plantilla al proyecto abierto (no cambia fechas ni tareas) */
+function applyTemplateStyle(id) {
+  const t = allTemplates().find(x => x.id === id); if (!t || !S.p) return;
+  const src = normalize(JSON.parse(JSON.stringify(t.project))).settings;
+  STYLE_KEYS.forEach(k => { if (k in src) S.p.settings[k] = src[k]; });
+  changed(); toast(`Estilo de “${t.name}” aplicado`);
+}
 
 /* ================================================================ arranque / carpeta */
 async function init() {
@@ -313,6 +575,7 @@ async function useStore(store) {
   S.store = store; S.file = null; S.p = null;
   renderFolderStatus();
   await refreshList();
+  await refreshTemplates();
   const last = localStorage.getItem('ts:last:' + store.kind + ':' + store.name);
   const target = S.projects.find(p => p.file === last && !p.broken) || S.projects.find(p => !p.broken);
   if (target) await openProject(target.file); else showWelcome();
@@ -461,7 +724,7 @@ function showWelcome() {
     w.innerHTML = `<h1>Sin proyectos en ${S.store.kind === 'folder' ? `“${esc(S.store.name)}”` : 'el navegador'}</h1>
       <p>Crea tu primer timeline desde cero o empieza con un ejemplo para explorar las funciones.</p>
       <div class="cards">
-        <div class="card"><h3>Proyecto en blanco</h3><p>Agrega tareas, hitos y carriles desde la tabla.</p><button class="primary" data-act="new">+ Nuevo proyecto</button></div>
+        <div class="card"><h3>Nuevo proyecto</h3><p>En blanco o desde una plantilla: plan por fases, roadmap, sprints, eventos…</p><button class="primary" data-act="new">+ Nuevo proyecto</button></div>
         <div class="card"><h3>Proyecto de ejemplo</h3><p>Un plan de lanzamiento con 4 carriles, tareas e hitos.</p><button data-act="sample">Crear ejemplo</button></div>
       </div>`;
     return;
@@ -511,7 +774,7 @@ function renderItems() {
       <td class="c-grip"><span class="grip" title="Arrastra para reordenar">⠿</span></td>
       <td class="c-num">${i + 1}</td>
       <td style="width:96px"><select data-f="type">${opt('task', 'Tarea', it.type)}${opt('milestone', 'Hito', it.type)}</select></td>
-      <td><input data-f="name" value="${esc(it.name)}" placeholder="Nombre"></td>
+      <td class="c-name"><input data-f="name" value="${esc(it.name)}" placeholder="Nombre"></td>
       <td style="width:140px"><input type="date" data-f="start" value="${it.start}"></td>
       <td style="width:140px"><input type="date" data-f="end" value="${ms ? '' : it.end}" ${ms ? 'disabled' : ''}></td>
       <td class="c-dur" style="width:56px">${dur}</td>
@@ -610,7 +873,9 @@ function renderStyle() {
   const themeOpts = Object.entries(THEMES).map(([k, t]) => opt(k, t.name, s.theme)).join('');
   const sw = (THEMES[s.theme] || THEMES.oceano).palette.map(c => `<span style="background:${c}"></span>`).join('');
   const chk = (k, label) => `<label class="check"><input type="checkbox" data-s="${k}"${s[k] ? ' checked' : ''}> ${label}</label>`;
-  box.innerHTML = `<div class="style-form">
+  const tplOpts = allTemplates().map(t => opt(t.id, t.name + (t.builtin ? '' : ' (mía)'), '')).join('');
+  box.innerHTML = `<div class="tpl-apply"><span>Copiar la apariencia de una plantilla</span><select id="applyTplSel">${tplOpts}</select><button class="small" id="applyTplBtn">Aplicar estilo</button><span class="hint">Tema, tipografía, formas y opciones de vista. No cambia fechas ni tareas.</span></div>
+  <div class="style-form">
     <label>Tema de color<select data-s="theme">${themeOpts}</select><div class="theme-swatches">${sw}</div></label>
     <label>Tipografía<select data-s="font">${Object.entries(FONTS).map(([k, f]) => opt(k, f.name, s.font)).join('')}</select></label>
     <label>Escala de tiempo<select data-s="scale">${opt('auto', 'Automática', s.scale)}${opt('day', 'Días', s.scale)}${opt('week', 'Semanas', s.scale)}${opt('month', 'Meses', s.scale)}${opt('quarter', 'Trimestres', s.scale)}${opt('year', 'Años', s.scale)}</select></label>
@@ -1610,6 +1875,7 @@ function bindUI() {
   $('#sampleBtn').addEventListener('click', () => createProject('Lanzamiento de plataforma', sampleProject()));
   $('#dupProjectBtn').addEventListener('click', duplicateProject);
   $('#delProjectBtn').addEventListener('click', deleteProject);
+  $('#saveTplBtn').addEventListener('click', saveTemplateDialog);
   $('#undoBtn').addEventListener('click', undo);
   $('#redoBtn').addEventListener('click', redo);
   $('#exportBtn').addEventListener('click', () => { $('#exportMenu').hidden = !$('#exportMenu').hidden; });
@@ -1632,6 +1898,7 @@ function bindUI() {
   enableRowDnD(ti, 'data-id', () => S.p.items);
   const tl = $('#tab-lanes'); enableRowDnD(tl, 'data-lane', () => S.p.lanes); tl.addEventListener('input', onLanesInput); tl.addEventListener('change', onLanesChange); tl.addEventListener('click', onLanesClick);
   $('#tab-style').addEventListener('change', onStyleChange);
+  $('#tab-style').addEventListener('click', e => { if (e.target.id === 'applyTplBtn') applyTemplateStyle($('#applyTplSel').value); });
   const tc = $('#tab-calendar'); tc.addEventListener('change', onCalendarChange); tc.addEventListener('click', onCalendarClick);
 
   $('#chart').addEventListener('pointerdown', onChartDown);
@@ -1665,10 +1932,6 @@ function bindUI() {
   window.addEventListener('beforeunload', e => { if (S.saveTimer) { saveNow(); e.preventDefault(); e.returnValue = ''; } });
 }
 
-function promptNew() {
-  if (!S.store) { toast('Primero conecta una carpeta o elige usar el navegador.', true); return; }
-  const t = prompt('Nombre del nuevo proyecto:', 'Nuevo proyecto');
-  if (t && t.trim()) createProject(t.trim());
-}
+function promptNew() { newProjectDialog(); }
 
 init();
