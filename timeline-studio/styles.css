@@ -142,6 +142,12 @@ table.grid { border-collapse: collapse; width: 100%; min-width: 900px; }
 .grid .c-color { white-space: nowrap; }
 .grid .c-act { white-space: nowrap; text-align: right; }
 .grid .c-act button, .grid .c-color button { padding: 2px 7px; font-size: 13px; }
+.grid .c-grip { width: 22px; padding: 0 2px; }
+.grid .grip { display: inline-block; cursor: grab; color: #9aa3b2; font-size: 16px; padding: 2px 4px; border-radius: 4px; user-select: none; line-height: 1; }
+.grid .grip:hover { color: var(--accent); background: #eef2f8; }
+.grid tr.dragging td { opacity: .4; }
+.grid tr.drop-before td { box-shadow: inset 0 2px 0 var(--accent-2); }
+.grid tr.drop-after td { box-shadow: inset 0 -2px 0 var(--accent-2); }
 .grid .empty-row td { color: var(--muted); text-align: center; padding: 24px; }
 .grid .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: middle; }
 

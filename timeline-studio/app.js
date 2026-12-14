@@ -459,6 +459,7 @@ function renderItems() {
     const ms = it.type === 'milestone';
     const dur = ms ? '—' : `${toDay(it.end) - toDay(it.start) + 1} d`;
     return `<tr data-id="${it.id}" class="${S.sel === it.id ? 'sel' : ''}">
+      <td class="c-grip"><span class="grip" title="Arrastra para reordenar">⠿</span></td>
       <td style="width:96px"><select data-f="type">${opt('task', 'Tarea', it.type)}${opt('milestone', 'Hito', it.type)}</select></td>
       <td><input data-f="name" value="${esc(it.name)}" placeholder="Nombre"></td>
       <td style="width:140px"><input type="date" data-f="start" value="${it.start}"></td>
@@ -467,12 +468,11 @@ function renderItems() {
       <td style="width:170px"><select data-f="lane">${laneOpts(it.lane)}</select></td>
       <td style="width:80px"><input type="number" min="0" max="100" step="5" data-f="progress" value="${it.progress}" ${ms ? 'disabled' : ''}></td>
       <td class="c-color" style="width:78px"><input type="color" data-f="color" value="${itemColor(it)}" title="Color"><button data-act="autocolor" title="Usar color del carril"${it.color ? '' : ' hidden'}>↺</button></td>
-      <td class="c-act" style="width:150px">
-        <button data-act="up" title="Subir"${i === 0 ? ' disabled' : ''}>↑</button><button data-act="down" title="Bajar"${i === p.items.length - 1 ? ' disabled' : ''}>↓</button><button data-act="dup" title="Duplicar">⧉</button><button data-act="del" title="Eliminar" class="danger">✕</button></td>
+      <td class="c-act" style="width:80px"><button data-act="dup" title="Duplicar">⧉</button><button data-act="del" title="Eliminar" class="danger">✕</button></td>
     </tr>`;
   }).join('');
-  box.innerHTML = `<table class="grid"><thead><tr><th>Tipo</th><th>Nombre</th><th>Inicio</th><th>Fin</th><th>Duración</th><th>Carril</th><th>% Avance</th><th>Color</th><th></th></tr></thead>
-    <tbody>${rows || `<tr class="empty-row"><td colspan="9">Sin elementos. Usa “+ Tarea” o “+ Hito”, o importa un CSV desde Excel.</td></tr>`}</tbody></table>`;
+  box.innerHTML = `<table class="grid"><thead><tr><th></th><th>Tipo</th><th>Nombre</th><th>Inicio</th><th>Fin</th><th>Duración</th><th>Carril</th><th>% Avance</th><th>Color</th><th></th></tr></thead>
+    <tbody>${rows || `<tr class="empty-row"><td colspan="10">Sin elementos. Usa “+ Tarea” o “+ Hito”, o importa un CSV desde Excel.</td></tr>`}</tbody></table>`;
 }
 
 function renderLanes() {
@@ -480,14 +480,15 @@ function renderLanes() {
   const rows = p.lanes.map((l, i) => {
     const n = p.items.filter(it => it.lane === l.id).length;
     return `<tr data-lane="${l.id}">
+      <td class="c-grip"><span class="grip" title="Arrastra para reordenar">⠿</span></td>
       <td class="c-color" style="width:78px"><input type="color" data-lf="color" value="${laneColor(l, i)}"><button data-lact="autocolor" title="Color del tema"${l.color ? '' : ' hidden'}>↺</button></td>
       <td><input data-lf="name" value="${esc(l.name)}" placeholder="Nombre del carril"></td>
       <td class="c-dur" style="width:110px">${n} elemento${n === 1 ? '' : 's'}</td>
-      <td class="c-act" style="width:130px"><button data-lact="up"${i === 0 ? ' disabled' : ''}>↑</button><button data-lact="down"${i === p.lanes.length - 1 ? ' disabled' : ''}>↓</button><button data-lact="del" class="danger" title="Eliminar carril">✕</button></td>
+      <td class="c-act" style="width:60px"><button data-lact="del" class="danger" title="Eliminar carril">✕</button></td>
     </tr>`;
   }).join('');
-  box.innerHTML = `<table class="grid" style="min-width:600px;max-width:900px"><thead><tr><th>Color</th><th>Carril (swimlane)</th><th>Uso</th><th></th></tr></thead>
-    <tbody>${rows || `<tr class="empty-row"><td colspan="4">Sin carriles. Los carriles agrupan tareas por equipo, fase o responsable.</td></tr>`}</tbody></table>`;
+  box.innerHTML = `<table class="grid" style="min-width:600px;max-width:900px"><thead><tr><th></th><th>Color</th><th>Carril (swimlane)</th><th>Uso</th><th></th></tr></thead>
+    <tbody>${rows || `<tr class="empty-row"><td colspan="5">Sin carriles. Los carriles agrupan tareas por equipo, fase o responsable.</td></tr>`}</tbody></table>`;
 }
 
 function renderStyle() {
@@ -856,13 +857,52 @@ function onItemsClick(e) {
   const tr = e.target.closest('tr[data-id]'); if (!tr) return;
   const id = tr.dataset.id; const act = e.target.closest('button')?.dataset.act;
   const items = S.p.items; const i = items.findIndex(x => x.id === id);
-  if (act === 'up' && i > 0) { [items[i - 1], items[i]] = [items[i], items[i - 1]]; changed(); return; }
-  if (act === 'down' && i < items.length - 1) { [items[i + 1], items[i]] = [items[i], items[i + 1]]; changed(); return; }
   if (act === 'dup') { const c = { ...items[i], id: uid(), name: items[i].name + ' (copia)' }; items.splice(i + 1, 0, c); S.sel = c.id; changed(); return; }
   if (act === 'del') { deleteItem(id); return; }
   if (act === 'autocolor') { items[i].color = null; changed(); return; }
   if (S.sel !== id) { S.sel = id; highlightRow(); renderChart(); }
 }
+/* ----- reordenar filas con arrastrar y soltar (tareas y carriles) ----- */
+function enableRowDnD(box, attr, getList) {
+  let dragId = null;
+  const rows = () => $$(`tr[${attr}]`, box);
+  const clearMarks = () => $$('.drop-before,.drop-after', box).forEach(t => t.classList.toggle('drop-before', false) || t.classList.toggle('drop-after', false));
+  // Solo el asa (⠿) activa el arrastre; así los campos de la fila se siguen pudiendo editar y seleccionar.
+  box.addEventListener('pointerdown', e => { const g = e.target.closest('.grip'); if (g) g.closest('tr').draggable = true; });
+  box.addEventListener('pointerup', () => { if (!dragId) rows().forEach(t => { t.draggable = false; }); });
+  box.addEventListener('dragstart', e => {
+    const tr = e.target.closest ? e.target.closest(`tr[${attr}]`) : null;
+    if (!tr || !tr.draggable) { e.preventDefault(); return; }
+    dragId = tr.getAttribute(attr);
+    e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragId);
+    tr.classList.add('dragging');
+  });
+  box.addEventListener('dragover', e => {
+    if (!dragId) return;
+    const tr = e.target.closest(`tr[${attr}]`); if (!tr) return;
+    e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+    const r = tr.getBoundingClientRect(); const cls = e.clientY < r.top + r.height / 2 ? 'drop-before' : 'drop-after';
+    if (!tr.classList.contains(cls)) { clearMarks(); tr.classList.add(cls); }
+    // desplazamiento automático cerca de los bordes del panel
+    const br = box.getBoundingClientRect();
+    if (e.clientY < br.top + 30) box.scrollTop -= 12; else if (e.clientY > br.bottom - 30) box.scrollTop += 12;
+  });
+  box.addEventListener('drop', e => {
+    if (!dragId) return;
+    e.preventDefault();
+    const tr = $('.drop-before,.drop-after', box); const id = dragId;
+    if (!tr || tr.getAttribute(attr) === id) return;
+    const before = tr.classList.contains('drop-before'); const target = tr.getAttribute(attr);
+    const list = getList(); const from = list.findIndex(x => x.id === id); if (from < 0) return;
+    const [moved] = list.splice(from, 1);
+    let to = list.findIndex(x => x.id === target); if (!before) to++;
+    list.splice(to, 0, moved);
+    if (attr === 'data-id') S.sel = id;
+    changed();
+  });
+  box.addEventListener('dragend', () => { dragId = null; clearMarks(); rows().forEach(t => { t.draggable = false; t.classList.toggle('dragging', false); }); });
+}
+
 function sortByDate() {
   if (!S.p) return;
   S.p.items.sort((a, b) => a.start.localeCompare(b.start) || (a.type === b.type ? 0 : a.type === 'milestone' ? -1 : 1) || a.end.localeCompare(b.end));
@@ -883,9 +923,7 @@ function onLanesChange(e) {
 function onLanesClick(e) {
   const act = e.target.closest('button')?.dataset.lact; if (!act) return;
   const id = e.target.closest('tr').dataset.lane; const ls = S.p.lanes; const i = ls.findIndex(l => l.id === id);
-  if (act === 'up' && i > 0) [ls[i - 1], ls[i]] = [ls[i], ls[i - 1]];
-  else if (act === 'down' && i < ls.length - 1) [ls[i + 1], ls[i]] = [ls[i], ls[i + 1]];
-  else if (act === 'autocolor') ls[i].color = null;
+  if (act === 'autocolor') ls[i].color = null;
   else if (act === 'del') {
     const n = S.p.items.filter(it => it.lane === id).length;
     if (n && !confirm(`El carril "${ls[i].name}" tiene ${n} elemento(s). Quedarán sin carril. ¿Continuar?`)) return;
@@ -1051,7 +1089,8 @@ function bindUI() {
   $('#addLaneBtn').addEventListener('click', addLane);
 
   const ti = $('#tab-items'); ti.addEventListener('input', onItemsInput); ti.addEventListener('change', onItemsChange); ti.addEventListener('click', onItemsClick);
-  const tl = $('#tab-lanes'); tl.addEventListener('input', onLanesInput); tl.addEventListener('change', onLanesChange); tl.addEventListener('click', onLanesClick);
+  enableRowDnD(ti, 'data-id', () => S.p.items);
+  const tl = $('#tab-lanes'); enableRowDnD(tl, 'data-lane', () => S.p.lanes); tl.addEventListener('input', onLanesInput); tl.addEventListener('change', onLanesChange); tl.addEventListener('click', onLanesClick);
   $('#tab-style').addEventListener('change', onStyleChange);
 
   $('#chart').addEventListener('pointerdown', onChartDown);
