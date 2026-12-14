@@ -114,10 +114,10 @@ const FONTS = {
 
 /* ================================================================ modelo */
 function defaultSettings() {
-  return { theme: 'oceano', font: 'sistema', scale: 'auto', layout: 'gantt', shape: 'rounded', showToday: true, showDates: true, showProgress: true, showTitle: true, rangeStart: '', rangeEnd: '' };
+  return { theme: 'oceano', font: 'sistema', scale: 'auto', layout: 'gantt', shape: 'rounded', showToday: true, showDates: true, showProgress: true, showTitle: true, showLinks: true, autoSchedule: true, rangeStart: '', rangeEnd: '' };
 }
 function newProject(title) {
-  return { app: 'timeline-studio', version: 1, title: title || 'Nuevo proyecto', subtitle: '', settings: defaultSettings(), lanes: [], items: [], updated: new Date().toISOString() };
+  return { app: 'timeline-studio', version: 1, title: title || 'Nuevo proyecto', subtitle: '', settings: defaultSettings(), lanes: [], items: [], links: [], updated: new Date().toISOString() };
 }
 function normalize(p) {
   p = p && typeof p === 'object' ? p : {};
@@ -137,6 +137,15 @@ function normalize(p) {
     i.lane = i.lane || '';
     i.color = i.color || null;
   });
+  const ids = new Set(p.items.map(i => i.id)); const seen = new Set(); const raw = Array.isArray(p.links) ? p.links : [];
+  p.links = [];
+  for (const l of raw) {
+    if (!l || !ids.has(l.from) || !ids.has(l.to) || l.from === l.to) continue;
+    const k = l.from + '>' + l.to; if (seen.has(k)) continue;
+    if (wouldCycle(p, l.from, l.to)) continue;
+    seen.add(k);
+    p.links.push({ id: l.id || uid(), from: l.from, to: l.to, type: LINK_TYPES.includes(l.type) ? l.type : 'FS', lag: Math.round(+l.lag || 0) });
+  }
   return p;
 }
 function sampleProject() {
@@ -151,9 +160,11 @@ function sampleProject() {
     ms('Arranque', 0, null), ms('Aprobación ejecutiva', 34, null), ms('Go-live', 150, null),
     t('Levantamiento de requisitos', 0, 20, L[0], 100), t('Plan de proyecto', 14, 33, L[0], 100), t('Presupuesto', 21, 34, L[0], 80),
     t('Investigación de usuarios', 28, 55, L[1], 60), t('Prototipos', 49, 84, L[1], 30), ms('Diseño final', 84, L[1]),
-    t('Arquitectura', 42, 63, L[2], 40), t('Sprint 1', 63, 84, L[2]), t('Sprint 2', 84, 105, L[2]), t('Sprint 3', 105, 126, L[2]), t('Pruebas QA', 119, 143, L[2]),
+    t('Arquitectura', 42, 62, L[2], 40), t('Sprint 1', 63, 83, L[2]), t('Sprint 2', 84, 104, L[2]), t('Sprint 3', 105, 125, L[2]), t('Pruebas QA', 119, 143, L[2]),
     t('Campaña de comunicación', 112, 150, L[3]), t('Capacitación', 133, 148, L[3]), ms('Lanzamiento público', 157, L[3]),
   ];
+  const I = p.items, k = (a, b, type = 'FS', lag = 0) => ({ id: uid(), from: I[a].id, to: I[b].id, type, lag });
+  p.links = [k(3, 4, 'SS', 14), k(5, 1), k(7, 8), k(9, 10), k(10, 11), k(11, 12), k(12, 13, 'SS', 14), k(13, 2), k(15, 16)];
   return p;
 }
 
@@ -209,7 +220,7 @@ const fsSupported = 'showDirectoryPicker' in window;
 /* ================================================================ estado */
 const S = {
   store: null, projects: [], file: null, p: null, sel: null, tab: 'items',
-  undo: [], redo: [], snap: null, saveTimer: null, pendingDir: null,
+  undo: [], redo: [], snap: null, saveTimer: null, pendingDir: null, selLink: null,
   drag: null, dragRange: null, geom: null,
 };
 
@@ -303,7 +314,7 @@ async function openProject(file) {
   await flushSave();
   try {
     const p = normalize(await S.store.read(file));
-    S.file = file; S.p = p; S.sel = null; S.undo = []; S.redo = []; S.snap = JSON.stringify(p);
+    S.file = file; S.p = p; S.sel = null; S.selLink = null; S.undo = []; S.redo = []; S.snap = JSON.stringify(p);
     localStorage.setItem('ts:last:' + S.store.kind + ':' + S.store.name, file);
     $('#welcome').hidden = true; $('#editor').hidden = false;
     setStatus(S.store.kind === 'folder' ? 'Guardado en carpeta' : 'Guardado en navegador');
@@ -336,7 +347,10 @@ function commit() {
   S.undo.push(S.snap); if (S.undo.length > 200) S.undo.shift();
   S.redo = []; S.snap = s; updateUndoButtons();
 }
-function changed({ panel = true } = {}) { commit(); if (panel) renderPanel(); renderChart(); scheduleSave(); }
+function changed({ panel = true } = {}) {
+  if (S.p && S.p.settings.autoSchedule && reschedule(S.p)) panel = true;
+  commit(); if (panel) renderPanel(); renderChart(); scheduleSave();
+}
 function live() { renderChart(); scheduleSave(); }
 function undo() {
   commit(); if (!S.undo.length) return;
@@ -443,7 +457,7 @@ function renderPanel() {
 }
 
 const theme = () => THEMES[S.p.settings.theme] || THEMES.oceano;
-function laneColor(lane, idx) { const pal = theme().palette; return lane.color || pal[idx % pal.length]; }
+function laneColor(lane, idx, th = theme()) { const pal = th.palette; return lane.color || pal[idx % pal.length]; }
 function itemColor(it) {
   const i = S.p.lanes.findIndex(l => l.id === it.lane);
   if (it.color) return it.color;
@@ -460,19 +474,21 @@ function renderItems() {
     const dur = ms ? '—' : `${toDay(it.end) - toDay(it.start) + 1} d`;
     return `<tr data-id="${it.id}" class="${S.sel === it.id ? 'sel' : ''}">
       <td class="c-grip"><span class="grip" title="Arrastra para reordenar">⠿</span></td>
+      <td class="c-num">${i + 1}</td>
       <td style="width:96px"><select data-f="type">${opt('task', 'Tarea', it.type)}${opt('milestone', 'Hito', it.type)}</select></td>
       <td><input data-f="name" value="${esc(it.name)}" placeholder="Nombre"></td>
       <td style="width:140px"><input type="date" data-f="start" value="${it.start}"></td>
       <td style="width:140px"><input type="date" data-f="end" value="${ms ? '' : it.end}" ${ms ? 'disabled' : ''}></td>
       <td class="c-dur" style="width:56px">${dur}</td>
+      <td style="width:120px"><input data-f="pred" value="${esc(predText(p, it.id))}" placeholder="—" title="Filas predecesoras. Ej.: 3 · 3, 5 · 4CC · 6FC+2d · 7FF-1d"></td>
       <td style="width:170px"><select data-f="lane">${laneOpts(it.lane)}</select></td>
       <td style="width:80px"><input type="number" min="0" max="100" step="5" data-f="progress" value="${it.progress}" ${ms ? 'disabled' : ''}></td>
       <td class="c-color" style="width:78px"><input type="color" data-f="color" value="${itemColor(it)}" title="Color"><button data-act="autocolor" title="Usar color del carril"${it.color ? '' : ' hidden'}>↺</button></td>
       <td class="c-act" style="width:80px"><button data-act="dup" title="Duplicar">⧉</button><button data-act="del" title="Eliminar" class="danger">✕</button></td>
     </tr>`;
   }).join('');
-  box.innerHTML = `<table class="grid"><thead><tr><th></th><th>Tipo</th><th>Nombre</th><th>Inicio</th><th>Fin</th><th>Duración</th><th>Carril</th><th>% Avance</th><th>Color</th><th></th></tr></thead>
-    <tbody>${rows || `<tr class="empty-row"><td colspan="10">Sin elementos. Usa “+ Tarea” o “+ Hito”, o importa un CSV desde Excel.</td></tr>`}</tbody></table>`;
+  box.innerHTML = `<table class="grid"><thead><tr><th></th><th>#</th><th>Tipo</th><th>Nombre</th><th>Inicio</th><th>Fin</th><th>Duración</th><th title="Número de fila de las tareas de las que depende. FC = fin a comienzo (por defecto), CC = comienzo a comienzo, FF = fin a fin, CF = comienzo a fin; +/- días de desfase.">Predecesoras ⓘ</th><th>Carril</th><th>% Avance</th><th>Color</th><th></th></tr></thead>
+    <tbody>${rows || `<tr class="empty-row"><td colspan="12">Sin elementos. Usa “+ Tarea” o “+ Hito”, o importa un CSV desde Excel.</td></tr>`}</tbody></table>`;
 }
 
 function renderLanes() {
@@ -509,11 +525,105 @@ function renderStyle() {
     ${chk('showToday', 'Mostrar línea de “Hoy”')}
     ${chk('showDates', 'Mostrar fechas junto a las barras')}
     ${chk('showProgress', 'Mostrar % de avance')}
+    ${chk('showLinks', 'Mostrar dependencias (flechas)')}
+    ${chk('autoSchedule', 'Mover sucesoras automáticamente')}
   </div>`;
 }
 
-/* ================================================================ diagrama (SVG) */
-function buildChart(p, { width, interactive, fixed }) {
+/* ================================================================ dependencias (modelo) */
+/* Tipos de dependencia. Internamente se guardan en inglés (FS/SS/FF/SF, como MS Project en inglés);
+ * en la interfaz se muestran como en MS Project en español: FC, CC, FF, CF. */
+const LINK_TYPES = ['FS', 'SS', 'FF', 'SF'];
+const LINK_ES = { FS: 'FC', SS: 'CC', FF: 'FF', SF: 'CF' };
+const LINK_FROM_ES = { FC: 'FS', CC: 'SS', FF: 'FF', CF: 'SF', FS: 'FS', SS: 'SS', SF: 'SF' };
+const LINK_NAME = { FS: 'Fin a comienzo', SS: 'Comienzo a comienzo', FF: 'Fin a fin', SF: 'Comienzo a fin' };
+
+/* Puntos en el tiempo (en días, como instantes al inicio del día):
+ * una tarea ocupa [start, end+1); un hito es un punto en su día. Para que "la tarea termina el 10 y el hito
+ * es el 10" se cumpla, el hito como sucesora cuenta como el final de su día. */
+function predStart(a) { return toDay(a.start); }
+function predFinish(a) { return a.type === 'milestone' ? toDay(a.start) : toDay(a.end) + 1; }
+function succStart(b) { return toDay(b.start) + (b.type === 'milestone' ? 1 : 0); }
+function succFinish(b) { return b.type === 'milestone' ? toDay(b.start) + 1 : toDay(b.end) + 1; }
+
+/* Holgura de un vínculo en días: negativa = la sucesora viola la dependencia. */
+function linkSlack(p, l, byId) {
+  const a = byId.get(l.from), b = byId.get(l.to); if (!a || !b) return null;
+  const lag = l.lag || 0;
+  switch (l.type) {
+    case 'SS': return succStart(b) - (predStart(a) + lag);
+    case 'FF': return succFinish(b) - (predFinish(a) + lag);
+    case 'SF': return succFinish(b) - (predStart(a) + lag);
+    default: return succStart(b) - (predFinish(a) + lag);
+  }
+}
+const itemMap = p => new Map(p.items.map(i => [i.id, i]));
+
+/* ¿Crear from→to formaría un ciclo? (to ya llega a from siguiendo sucesoras) */
+function wouldCycle(p, from, to) {
+  if (from === to) return true;
+  const succ = new Map(); p.links.forEach(l => { if (!succ.has(l.from)) succ.set(l.from, []); succ.get(l.from).push(l.to); });
+  const seen = new Set(); const stack = [to];
+  while (stack.length) { const n = stack.pop(); if (n === from) return true; if (seen.has(n)) continue; seen.add(n); (succ.get(n) || []).forEach(x => stack.push(x)); }
+  return false;
+}
+
+/* Programación automática: empuja hacia adelante las sucesoras que violan una dependencia
+ * (conserva su duración). No adelanta tareas: solo resuelve conflictos. */
+function reschedule(p) {
+  if (!p.links.length) return 0;
+  const byId = itemMap(p); let moved = 0;
+  for (let pass = 0; pass < p.items.length + 2; pass++) {
+    let any = false;
+    for (const l of p.links) {
+      const s = linkSlack(p, l, byId);
+      if (s !== null && s < 0) {
+        const b = byId.get(l.to);
+        b.start = fromDay(toDay(b.start) - s); b.end = fromDay(toDay(b.end) - s);
+        any = true; moved++;
+      }
+    }
+    if (!any) break;
+  }
+  return moved;
+}
+
+/* Texto de predecesoras al estilo MS Project: "3, 5CC+2d" (números de fila) */
+function predText(p, id) {
+  const row = new Map(p.items.map((x, i) => [x.id, i + 1]));
+  return p.links.filter(l => l.to === id && row.has(l.from)).map(l => {
+    let t = String(row.get(l.from));
+    if (l.type !== 'FS' || l.lag) t += LINK_ES[l.type];
+    if (l.lag) t += (l.lag > 0 ? '+' : '') + l.lag + 'd';
+    return t;
+  }).join(', ');
+}
+/* Analiza "3, 5CC+2d, 7FF-1" → [{row, type, lag}] o lanza un Error con mensaje para el usuario */
+function parsePred(text) {
+  const out = [];
+  for (const raw of String(text || '').split(/[,;]/)) {
+    const tok = raw.trim().toUpperCase(); if (!tok) continue;
+    const m = /^(\d+)\s*(FC|CC|FF|CF|FS|SS|SF)?\s*(?:([+-])\s*(\d+)\s*(?:D|DIAS|DÍAS|DAYS?)?)?$/.exec(tok);
+    if (!m) throw new Error(`“${raw.trim()}” no es válido. Usa el número de fila, por ejemplo: 3, 5CC, 7FC+2d`);
+    out.push({ row: +m[1], type: LINK_FROM_ES[m[2] || 'FC'], lag: m[3] ? (m[3] === '-' ? -1 : 1) * +m[4] : 0 });
+  }
+  return out;
+}
+
+/* ================================================================ diagrama: layout (posiciones) */
+/* layoutChart calcula TODAS las posiciones y produce una lista de figuras simples e independientes del
+ * formato de salida. Figuras (coordenadas en px):
+ *   rect    {x,y,w,h,rx,fill,fillOpacity,stroke,sw,dash,corners:'top',clip:{x,y,w,h,rx}}
+ *   line    {x1,y1,x2,y2,stroke,sw,dash,opacity}
+ *   text    {x,y,anchor,runs:[{text,size,weight,fill,dx}]}   (y = línea base)
+ *   diamond {cx,cy,r,fill,stroke,sw}
+ *   circle  {cx,cy,r,fill,stroke,sw,dash}
+ *   poly    {pts:[[x,y]..],stroke,sw,dash,fill,closed}
+ *   group   {id|link, children}
+ *   hit / hitpoly: zonas invisibles para el ratón (solo en pantalla)
+ * Las figuras marcadas ui:true (selección, asas) no se exportan.
+ * Además devuelve boxes: la caja de cada tarea/hito, para flechas y futuros exportadores. */
+function layoutChart(p, { width, fixed = null, selId = null, selLink = null }) {
   const st = p.settings, th = THEMES[st.theme] || THEMES.oceano, font = (FONTS[st.font] || FONTS.sistema).css;
   const tw = (t, size, weight) => textW(t, size, weight, font);
   const W = Math.max(Math.floor(width), 720);
@@ -541,7 +651,7 @@ function buildChart(p, { width, interactive, fixed }) {
   const hasLanes = p.lanes.length > 0;
   const groups = [];
   if (hasLanes) {
-    p.lanes.forEach((l, i) => groups.push({ id: l.id, name: l.name, color: laneColor(l, i), tasks: items.filter(it => it.type === 'task' && it.lane === l.id), ms: items.filter(it => it.type === 'milestone' && it.lane === l.id) }));
+    p.lanes.forEach((l, i) => groups.push({ id: l.id, name: l.name, color: laneColor(l, i, th), tasks: items.filter(it => it.type === 'task' && it.lane === l.id), ms: items.filter(it => it.type === 'milestone' && it.lane === l.id) }));
     const orphan = items.filter(it => it.type === 'task' && !laneIds.has(it.lane));
     if (orphan.length) groups.push({ id: '', name: 'Otros', color: th.muted, tasks: orphan, ms: [] });
   } else {
@@ -555,18 +665,25 @@ function buildChart(p, { width, interactive, fixed }) {
   const colorOf = it => {
     if (it.color) return it.color;
     const i = p.lanes.findIndex(l => l.id === it.lane);
-    if (i >= 0) return laneColor(p.lanes[i], i);
+    if (i >= 0) return laneColor(p.lanes[i], i, th);
     return it.type === 'milestone' ? th.ms : th.palette[0];
   };
-  const bg = [], grid = [], fg = [];
-  const diamond = (cx, cy, r, fill, extra = '') => `<path d="M${r1(cx)} ${r1(cy - r)}L${r1(cx + r)} ${r1(cy)}L${r1(cx)} ${r1(cy + r)}L${r1(cx - r)} ${r1(cy)}Z" fill="${fill}" stroke="${th.bg}" stroke-width="1.5"${extra}/>`;
-  const selStroke = id => interactive && S.sel === id;
+  const bg = [], grid = [], links = [], fg = [];
+  const boxes = {};
+  const linked = new Set(); p.links.forEach(l => { linked.add(l.from); linked.add(l.to); });
+  const T = (x, y, runs, anchor = 'start') => ({ t: 'text', x, y, anchor, runs });
+  const run = (text, size, weight, fill, dx) => ({ text, size, weight, fill, dx });
+  /* asa para crear dependencias arrastrando (solo visible con el elemento seleccionado) */
+  const linkHandle = (cx, cy) => [
+    { t: 'circle', cx, cy, r: 5, fill: th.bg, stroke: th.text, sw: 1.5, ui: true },
+    { t: 'hit', x: cx - 8, y: cy - 8, w: 16, h: 16, handle: 'link', cls: 'h-link', title: 'Arrastra hasta otra tarea para crear una dependencia' },
+  ];
 
   let y = 18;
   /* ----- título ----- */
   if (st.showTitle && (p.title || p.subtitle)) {
-    if (p.title) { fg.push(`<text x="20" y="${y + 20}" font-size="22" font-weight="700" fill="${th.text}">${esc(p.title)}</text>`); y += 30; }
-    if (p.subtitle) { fg.push(`<text x="20" y="${y + 14}" font-size="13.5" fill="${th.muted}">${esc(p.subtitle)}</text>`); y += 22; }
+    if (p.title) { fg.push(T(20, y + 20, [run(p.title, 22, 700, th.text)])); y += 30; }
+    if (p.subtitle) { fg.push(T(20, y + 14, [run(p.subtitle, 13.5, 400, th.muted)])); y += 22; }
     y += 12;
   }
 
@@ -580,18 +697,20 @@ function buildChart(p, { width, interactive, fixed }) {
       return { it, d, cx, name, date, w, a, b: a + w };
     }).sort((u, v) => u.a - v.a);
     const levels = pack(spans, 6);
-    const lvH = 30, bandH = levels * lvH + 26;
-    const cy = y + bandH - 12;
+    const lvH = 30, bandH = levels * lvH + 26 + (topMs.some(m => linked.has(m.id) || m.id === selId) ? 8 : 0);
+    const cy = y + levels * lvH + 14;
     for (const s of spans) {
-      const dateY = cy - 15 - s.level * lvH, nameY = dateY - 13, tx = s.a + s.w / 2;
-      const c = colorOf(s.it);
-      if (s.level > 0) grid.push(`<line x1="${r1(s.cx)}" y1="${dateY + 4}" x2="${r1(s.cx)}" y2="${cy - 8}" stroke="${th.muted}" stroke-width="1" stroke-dasharray="2 2"/>`);
-      fg.push(`<g data-id="${s.it.id}"${interactive ? ' class="h-move" data-handle="move"' : ''}>
-        <text x="${r1(tx)}" y="${nameY}" text-anchor="middle" font-size="12" font-weight="600" fill="${th.text}">${esc(s.name)}</text>
-        <text x="${r1(tx)}" y="${dateY}" text-anchor="middle" font-size="11" fill="${th.muted}">${esc(s.date)}</text>
-        ${diamond(s.cx, cy, 9, c, selStroke(s.it.id) ? ' stroke-dasharray="3 2"' : '')}
-        ${selStroke(s.it.id) ? `<circle cx="${r1(s.cx)}" cy="${cy}" r="13" fill="none" stroke="${th.text}" stroke-dasharray="3 2"/>` : ''}
-        ${interactive ? `<rect x="${r1(s.a)}" y="${nameY - 12}" width="${r1(s.w)}" height="${cy + 10 - nameY + 12}" fill="transparent"/>` : ''}</g>`);
+      const dateY = cy - 15 - s.level * lvH, nameY = dateY - 13, tx = s.a + s.w / 2, sel = s.it.id === selId;
+      if (s.level > 0) grid.push({ t: 'line', x1: s.cx, y1: dateY + 4, x2: s.cx, y2: cy - 8, stroke: th.muted, sw: 1, dash: '2 2' });
+      const ch = [
+        T(tx, nameY, [run(s.name, 12, 600, th.text)], 'middle'),
+        T(tx, dateY, [run(s.date, 11, 400, th.muted)], 'middle'),
+        { t: 'diamond', cx: s.cx, cy, r: 9, fill: colorOf(s.it), stroke: th.bg, sw: 1.5 },
+        { t: 'hit', x: s.a, y: nameY - 12, w: s.w, h: cy + 10 - nameY + 12, handle: 'move', cls: 'h-move' },
+      ];
+      if (sel) ch.push({ t: 'circle', cx: s.cx, cy, r: 13, fill: 'none', stroke: th.text, sw: 1, dash: '3 2', ui: true }, ...linkHandle(s.cx + 20, cy));
+      fg.push({ t: 'group', id: s.it.id, children: ch });
+      boxes[s.it.id] = { kind: 'milestone', x: s.cx - 9, y: cy - 9, w: 18, h: 18, cx: s.cx, cy, top: true };
     }
     y += bandH + 4;
   }
@@ -613,24 +732,23 @@ function buildChart(p, { width, interactive, fixed }) {
     else cands = [String(yy), `'${String(yy).slice(2)}`];
     return cands.find(c => tw(c, 11.5, 400) + 6 <= w) || '';
   };
-  fg.push(`<rect x="${L}" y="${scaleTop}" width="${r1(plotW)}" height="${h1 + h2}" rx="5" fill="${th.s2}"/>`);
+  fg.push({ t: 'rect', x: L, y: scaleTop, w: plotW, h: h1 + h2, rx: 5, fill: th.s2 });
+  const strongX = [];
   if (major) {
-    fg.push(`<path d="M${L} ${scaleTop + h1}V${scaleTop + 5}a5 5 0 0 1 5 -5H${r1(R - 5)}a5 5 0 0 1 5 5V${scaleTop + h1}Z" fill="${th.s1}"/>`);
+    fg.push({ t: 'rect', x: L, y: scaleTop, w: plotW, h: h1, rx: 5, corners: 'top', fill: th.s1 });
     for (let d = unitStart(r0, major); d < r1x; d = unitNext(d, major)) {
       const a = Math.max(d, r0), b = Math.min(unitNext(d, major), r1x); const x = X(a), w = X(b) - x;
-      if (a > r0) fg.push(`<line x1="${r1(x)}" y1="${scaleTop + 4}" x2="${r1(x)}" y2="${scaleTop + h1 - 4}" stroke="${th.s1t}" stroke-opacity=".35"/>`);
+      if (a > r0) { fg.push({ t: 'line', x1: x, y1: scaleTop + 4, x2: x, y2: scaleTop + h1 - 4, stroke: th.s1t, sw: 1, opacity: .35 }); strongX.push(x); }
       const lbl = majorLabel(d, major, w);
-      if (lbl) fg.push(`<text x="${r1(x + w / 2)}" y="${scaleTop + 16.5}" text-anchor="middle" font-size="12" font-weight="600" fill="${th.s1t}">${esc(lbl)}</text>`);
-      if (a > r0) grid.push({ x, strong: true });
+      if (lbl) fg.push(T(x + w / 2, scaleTop + 16.5, [run(lbl, 12, 600, th.s1t)], 'middle'));
     }
   }
-  const minorTicks = [];
+  const minorX = [];
   for (let d = unitStart(r0, unit); d < r1x; d = unitNext(d, unit)) {
     const a = Math.max(d, r0), b = Math.min(unitNext(d, unit), r1x); const x = X(a), w = X(b) - x;
-    if (a > r0) fg.push(`<line x1="${r1(x)}" y1="${scaleTop + h1 + 5}" x2="${r1(x)}" y2="${scaleTop + h1 + h2 - 5}" stroke="${th.s2t}" stroke-opacity=".25"/>`);
+    if (a > r0) { fg.push({ t: 'line', x1: x, y1: scaleTop + h1 + 5, x2: x, y2: scaleTop + h1 + h2 - 5, stroke: th.s2t, sw: 1, opacity: .25 }); minorX.push(x); }
     const lbl = minorLabel(d, unit, w);
-    if (lbl) fg.push(`<text x="${r1(x + w / 2)}" y="${scaleTop + h1 + 16}" text-anchor="middle" font-size="11.5" fill="${th.s2t}">${esc(lbl)}</text>`);
-    if (a > r0) minorTicks.push(x);
+    if (lbl) fg.push(T(x + w / 2, scaleTop + h1 + 16, [run(lbl, 11.5, 400, th.s2t)], 'middle'));
   }
   y = scaleTop + h1 + h2 + 8;
   const bodyTop = y;
@@ -645,16 +763,16 @@ function buildChart(p, { width, interactive, fixed }) {
     const inside = lw + 16 <= w;
     const extras = [st.showDates ? dateRange(s, e) : '', st.showProgress && it.progress ? it.progress + '%' : ''].filter(Boolean).join(' · ');
     const ew = extras ? tw(extras, 11, 400) : 0;
-    const outW = inside ? (extras ? ew + 6 : 0) : lw + (extras ? ew + 8 : 0) + 6;
+    const gap = linked.has(it.id) && st.showLinks ? 10 : 6; // deja sitio a la flecha que sale de la barra
+    const outW = inside ? (extras ? ew + gap : 0) : lw + (extras ? ew + 8 : 0) + gap;
     let side = 'right';
     if (outW && x + w + outW > R && x - outW >= L - laneW + 4) side = 'left';
     const a = side === 'left' ? x - outW - 2 : x, b = side === 'left' ? x + w : x + w + outW + 2;
-    return { it, s, e, x, w, label, lw, inside, extras, ew, side, a, b };
+    return { it, s, e, x, w, label, lw, inside, extras, ew, side, gap, a, b };
   };
 
   groups.forEach((g, gi) => {
     const gTop = y;
-    // hitos del carril (fila propia, etiquetas a la derecha)
     let msLevels = 0, msSpans = [];
     if (g.ms.length) {
       msSpans = g.ms.map(it => {
@@ -672,81 +790,155 @@ function buildChart(p, { width, interactive, fixed }) {
     const gH = Math.max(inner + 12, hasLanes ? 40 : 30);
     const labelLines = hasLanes ? wrapText(g.name, laneW - 26, 13, 600, font, Math.max(1, Math.floor((gH - 8) / 16))) : [];
 
-    bg.push(`<rect x="${hasLanes ? 20 : L}" y="${gTop}" width="${r1(R - (hasLanes ? 20 : L))}" height="${gH}" fill="${gi % 2 ? th.laneB : th.laneA}"/>`);
+    bg.push({ t: 'rect', x: hasLanes ? 20 : L, y: gTop, w: R - (hasLanes ? 20 : L), h: gH, fill: gi % 2 ? th.laneB : th.laneA });
     if (hasLanes) {
-      fg.push(`<rect x="20" y="${gTop + 3}" width="${laneW - 10}" height="${gH - 6}" rx="5" fill="${g.color}"/>`);
+      fg.push({ t: 'rect', x: 20, y: gTop + 3, w: laneW - 10, h: gH - 6, rx: 5, fill: g.color });
       const tc = onColor(g.color), ly = gTop + gH / 2 - (labelLines.length - 1) * 8 + 4.5;
-      labelLines.forEach((ln, k) => fg.push(`<text x="${20 + (laneW - 10) / 2}" y="${r1(ly + k * 16)}" text-anchor="middle" font-size="13" font-weight="600" fill="${tc}">${esc(ln)}</text>`));
+      labelLines.forEach((ln, k) => fg.push(T(20 + (laneW - 10) / 2, ly + k * 16, [run(ln, 13, 600, tc)], 'middle')));
     }
     let cy0 = gTop + 6;
     for (const s of msSpans) {
-      const cy = cy0 + s.level * msRowH + msRowH / 2; const c = colorOf(s.it);
-      fg.push(`<g data-id="${s.it.id}"${interactive ? ' class="h-move" data-handle="move"' : ''}>
-        ${diamond(s.cx, cy, 8, c)}
-        ${selStroke(s.it.id) ? `<circle cx="${r1(s.cx)}" cy="${cy}" r="12" fill="none" stroke="${th.text}" stroke-dasharray="3 2"/>` : ''}
-        <text x="${r1(s.cx + 13)}" y="${cy + 4}" font-size="12" font-weight="600" fill="${th.text}">${esc(s.name)}${st.showDates ? `<tspan font-weight="400" fill="${th.muted}" font-size="11">  ${esc(dShort(s.d))}</tspan>` : ''}</text>
-        ${interactive ? `<rect x="${r1(s.a)}" y="${cy - 10}" width="${r1(s.b - s.a)}" height="20" fill="transparent"/>` : ''}</g>`);
+      const cy = cy0 + s.level * msRowH + msRowH / 2; const sel = s.it.id === selId;
+      const runs = [run(s.name, 12, 600, th.text)];
+      if (st.showDates) runs.push(run(dShort(s.d), 11, 400, th.muted, 6));
+      const ch = [
+        { t: 'diamond', cx: s.cx, cy, r: 8, fill: colorOf(s.it), stroke: th.bg, sw: 1.5 },
+        T(s.cx + 13, cy + 4, runs),
+        { t: 'hit', x: s.a, y: cy - 10, w: s.b - s.a, h: 20, handle: 'move', cls: 'h-move' },
+      ];
+      if (sel) ch.push({ t: 'circle', cx: s.cx, cy, r: 12, fill: 'none', stroke: th.text, sw: 1, dash: '3 2', ui: true }, ...linkHandle(s.cx, cy + 14));
+      fg.push({ t: 'group', id: s.it.id, children: ch });
+      boxes[s.it.id] = { kind: 'milestone', x: s.cx - 8, y: cy - 8, w: 16, h: 16, cx: s.cx, cy };
     }
     cy0 += msLevels * msRowH;
     for (const t of tg) {
-      const by = cy0 + t.level * rowH + (rowH - barH) / 2; const c = colorOf(t.it); const id = t.it.id;
-      const parts = [];
-      parts.push(`<rect x="${r1(t.x)}" y="${by}" width="${r1(t.w)}" height="${barH}" rx="${Math.min(shapeR, t.w / 2)}" fill="${c}"/>`);
+      const by = cy0 + t.level * rowH + (rowH - barH) / 2; const c = colorOf(t.it); const id = t.it.id; const sel = id === selId;
+      const rx = Math.min(shapeR, t.w / 2);
+      const ch = [{ t: 'rect', x: t.x, y: by, w: t.w, h: barH, rx, fill: c }];
       if (st.showProgress && t.it.progress > 0) {
-        const pw = t.w * t.it.progress / 100;
-        parts.push(`<clipPath id="cp-${id}"><rect x="${r1(t.x)}" y="${by}" width="${r1(t.w)}" height="${barH}" rx="${Math.min(shapeR, t.w / 2)}"/></clipPath>
-          <rect x="${r1(t.x)}" y="${by + barH - 5}" width="${r1(pw)}" height="5" fill="${onColor(c) === '#ffffff' ? '#ffffff' : '#000000'}" fill-opacity=".45" clip-path="url(#cp-${id})"/>`);
+        ch.push({ t: 'rect', x: t.x, y: by + barH - 5, w: t.w * t.it.progress / 100, h: 5, fill: onColor(c) === '#ffffff' ? '#ffffff' : '#000000', fillOpacity: .45, clip: { x: t.x, y: by, w: t.w, h: barH, rx } });
       }
-      if (selStroke(id)) parts.push(`<rect x="${r1(t.x - 3)}" y="${by - 3}" width="${r1(t.w + 6)}" height="${barH + 6}" rx="${Math.min(shapeR, t.w / 2) + 3}" fill="none" stroke="${th.text}" stroke-width="1.2" stroke-dasharray="4 3"/>`);
+      if (sel) ch.push({ t: 'rect', x: t.x - 3, y: by - 3, w: t.w + 6, h: barH + 6, rx: rx + 3, fill: 'none', stroke: th.text, sw: 1.2, dash: '4 3', ui: true });
       const ty = by + barH / 2 + 4.2;
-      if (t.inside) parts.push(`<text x="${r1(t.x + 8)}" y="${r1(ty)}" font-size="12" font-weight="600" fill="${onColor(c)}">${esc(t.label)}</text>`);
-      const ext = t.extras ? `<tspan font-weight="400" font-size="11" fill="${th.muted}">${esc(t.extras)}</tspan>` : '';
-      if (t.inside && t.extras) {
-        parts.push(t.side === 'right'
-          ? `<text x="${r1(t.x + t.w + 6)}" y="${r1(ty)}">${ext}</text>`
-          : `<text x="${r1(t.x - 6)}" y="${r1(ty)}" text-anchor="end">${ext}</text>`);
-      } else if (!t.inside) {
-        const nm = `<tspan font-weight="600" font-size="12" fill="${th.text}">${esc(t.label)}</tspan>`;
-        parts.push(t.side === 'right'
-          ? `<text x="${r1(t.x + t.w + 6)}" y="${r1(ty)}">${nm}${ext ? '  ' + ext : ''}</text>`
-          : `<text x="${r1(t.x - 6)}" y="${r1(ty)}" text-anchor="end">${nm}${ext ? '  ' + ext : ''}</text>`);
-      }
-      if (interactive) {
-        const hw = Math.min(8, t.w / 3);
-        parts.push(`<rect class="h-move" data-handle="move" x="${r1(t.x)}" y="${by}" width="${r1(t.w)}" height="${barH}" fill="transparent"/>`);
-        parts.push(`<rect class="h-edge" data-handle="start" x="${r1(t.x - 3)}" y="${by}" width="${r1(hw + 3)}" height="${barH}" fill="transparent"/>`);
-        parts.push(`<rect class="h-edge" data-handle="end" x="${r1(t.x + t.w - hw)}" y="${by}" width="${r1(hw + 3)}" height="${barH}" fill="transparent"/>`);
-      }
-      fg.push(`<g data-id="${id}">${parts.join('')}</g>`);
+      if (t.inside) ch.push(T(t.x + 8, ty, [run(t.label, 12, 600, onColor(c))]));
+      const ext = t.extras ? run(t.extras, 11, 400, th.muted) : null;
+      const outX = t.side === 'right' ? t.x + t.w + t.gap : t.x - t.gap, anchor = t.side === 'right' ? 'start' : 'end';
+      if (t.inside && ext) ch.push(T(outX, ty, [ext], anchor));
+      else if (!t.inside) ch.push(T(outX, ty, ext ? [run(t.label, 12, 600, th.text), { ...ext, dx: 6 }] : [run(t.label, 12, 600, th.text)], anchor));
+      const hw = Math.min(8, t.w / 3);
+      ch.push(
+        { t: 'hit', x: t.x, y: by, w: t.w, h: barH, handle: 'move', cls: 'h-move' },
+        { t: 'hit', x: t.x - 3, y: by, w: hw + 3, h: barH, handle: 'start', cls: 'h-edge' },
+        { t: 'hit', x: t.x + t.w - hw, y: by, w: hw + 3, h: barH, handle: 'end', cls: 'h-edge' },
+      );
+      if (sel) ch.push(...linkHandle(t.x + t.w + 10, by - 2));
+      fg.push({ t: 'group', id, children: ch });
+      boxes[id] = { kind: 'task', x: t.x, y: by, w: t.w, h: barH, cx: t.x + t.w / 2, cy: by + barH / 2 };
     }
     y += gH + 2;
   });
   const bodyBottom = y;
 
-  /* ----- rejilla y línea de hoy ----- */
-  const gridSvg = [];
-  for (const x of minorTicks) gridSvg.push(`<line x1="${r1(x)}" y1="${bodyTop}" x2="${r1(x)}" y2="${bodyBottom}" stroke="${th.grid}" stroke-width="1"/>`);
-  for (const gl of grid) {
-    if (typeof gl === 'string') gridSvg.push(gl);
-    else gridSvg.push(`<line x1="${r1(gl.x)}" y1="${bodyTop}" x2="${r1(gl.x)}" y2="${bodyBottom}" stroke="${th.muted}" stroke-opacity=".35" stroke-width="1"/>`);
+  /* ----- dependencias (flechas en ángulo recto) ----- */
+  if (st.showLinks) {
+    const byId = itemMap(p);
+    for (const l of p.links) {
+      const A = boxes[l.from], B = boxes[l.to]; if (!A || !B) continue;
+      const fromEnd = l.type === 'FS' || l.type === 'FF', toStart = l.type === 'FS' || l.type === 'SS';
+      const ax = fromEnd ? A.x + A.w : A.x, ay = A.cy;
+      const bx = toStart ? B.x : B.x + B.w, by = B.cy;
+      const g = 8, dir = toStart ? 1 : -1;            // dir: sentido de la punta de flecha (1 = hacia la derecha)
+      const ex = fromEnd ? ax + g : ax - g;           // salida desde la predecesora
+      const nx = bx - dir * g;                        // aproximación a la sucesora
+      let pts;
+      if (toStart ? ex <= nx + 0.5 : ex >= nx - 0.5) {
+        pts = [[ax, ay], [ex, ay], [ex, by], [bx - dir * 5, by]];
+      } else {
+        const sgn = by >= ay ? 1 : -1;
+        const midY = Math.abs(by - ay) < 1 ? by - B.h / 2 - 6 : by - sgn * (B.h / 2 + 5);
+        pts = [[ax, ay], [ex, ay], [ex, midY], [nx, midY], [nx, by], [bx - dir * 5, by]];
+      }
+      const slack = linkSlack(p, l, byId); const bad = slack !== null && slack < 0; const sel = l.id === selLink;
+      const col = sel ? th.text : bad ? th.today : th.muted;
+      const head = [[bx, by], [bx - dir * 6, by - 4], [bx - dir * 6, by + 4]];
+      links.push({ t: 'group', link: l.id, children: [
+        { t: 'poly', pts, stroke: col, sw: sel ? 2 : 1.3, dash: bad ? '4 3' : null, fill: 'none' },
+        { t: 'poly', pts: head, fill: col, closed: true },
+        { t: 'hitpoly', pts, title: `${(byId.get(l.from) || {}).name || ''} → ${(byId.get(l.to) || {}).name || ''} · ${LINK_NAME[l.type]}${l.lag ? ` ${l.lag > 0 ? '+' : ''}${l.lag} d` : ''}${bad ? ' · CONFLICTO' : ''}` },
+      ] });
+    }
   }
+
+  /* ----- rejilla y línea de hoy ----- */
+  for (const x of minorX) grid.push({ t: 'line', x1: x, y1: bodyTop, x2: x, y2: bodyBottom, stroke: th.grid, sw: 1 });
+  for (const x of strongX) grid.push({ t: 'line', x1: x, y1: bodyTop, x2: x, y2: bodyBottom, stroke: th.muted, sw: 1, opacity: .35 });
   let H = bodyBottom + 16;
   const td = todayDay();
   if (st.showToday && td >= r0 && td < r1x) {
     const x = X(td) + dayW / 2;
-    gridSvg.push(`<line x1="${r1(x)}" y1="${scaleTop + h1 + h2}" x2="${r1(x)}" y2="${bodyBottom + 4}" stroke="${th.today}" stroke-width="1.5" stroke-dasharray="5 3"/>`);
+    grid.push({ t: 'line', x1: x, y1: scaleTop + h1 + h2, x2: x, y2: bodyBottom + 4, stroke: th.today, sw: 1.5, dash: '5 3' });
     const lw = tw('Hoy', 11, 700) + 12;
-    fg.push(`<rect x="${r1(x - lw / 2)}" y="${bodyBottom + 4}" width="${r1(lw)}" height="18" rx="9" fill="${th.today}"/><text x="${r1(x)}" y="${bodyBottom + 17}" text-anchor="middle" font-size="11" font-weight="700" fill="#ffffff">Hoy</text>`);
+    fg.push({ t: 'rect', x: x - lw / 2, y: bodyBottom + 4, w: lw, h: 18, rx: 9, fill: th.today }, T(x, bodyBottom + 17, [run('Hoy', 11, 700, '#ffffff')], 'middle'));
     H = bodyBottom + 32;
   }
 
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${esc(font)}">
-<rect width="${W}" height="${H}" fill="${th.bg}"/>
-${bg.join('\n')}
-${gridSvg.join('\n')}
-${fg.join('\n')}
+  return { W, H, font, bg: th.bg, layers: [bg, grid, links, fg], boxes, geom: { r0, r1: r1x, unit, dayW } };
+}
+
+/* ================================================================ diagrama: dibujo SVG */
+function renderSVG(lay, { interactive = false } = {}) {
+  let clipN = 0; const n = v => r1(v);
+  const dashA = d => d ? ` stroke-dasharray="${d}"` : '';
+  const pts = a => a.map(([x, y]) => `${n(x)},${n(y)}`).join(' ');
+  const shape = s => {
+    if (s.ui && !interactive) return '';
+    switch (s.t) {
+      case 'rect': {
+        const paint = `fill="${s.fill}"${s.fillOpacity != null ? ` fill-opacity="${s.fillOpacity}"` : ''}${s.stroke ? ` stroke="${s.stroke}" stroke-width="${s.sw || 1}"` : ''}${dashA(s.dash)}`;
+        let clip = '', defs = '';
+        if (s.clip) { const id = `cp${clipN++}`; defs = `<clipPath id="${id}"><rect x="${n(s.clip.x)}" y="${n(s.clip.y)}" width="${n(s.clip.w)}" height="${n(s.clip.h)}" rx="${n(s.clip.rx || 0)}"/></clipPath>`; clip = ` clip-path="url(#${id})"`; }
+        if (s.corners === 'top') {
+          const r = s.rx || 0;
+          return `<path d="M${n(s.x)} ${n(s.y + s.h)}V${n(s.y + r)}a${r} ${r} 0 0 1 ${r} ${-r}H${n(s.x + s.w - r)}a${r} ${r} 0 0 1 ${r} ${r}V${n(s.y + s.h)}Z" ${paint}/>`;
+        }
+        return `${defs}<rect x="${n(s.x)}" y="${n(s.y)}" width="${n(Math.max(0, s.w))}" height="${n(s.h)}"${s.rx ? ` rx="${n(s.rx)}"` : ''} ${paint}${clip}/>`;
+      }
+      case 'line':
+        return `<line x1="${n(s.x1)}" y1="${n(s.y1)}" x2="${n(s.x2)}" y2="${n(s.y2)}" stroke="${s.stroke}" stroke-width="${s.sw || 1}"${s.opacity != null ? ` stroke-opacity="${s.opacity}"` : ''}${dashA(s.dash)}/>`;
+      case 'text': {
+        const spans = s.runs.map(r => `<tspan${r.dx ? ` dx="${r.dx}"` : ''} font-size="${r.size}" font-weight="${r.weight || 400}" fill="${r.fill}">${esc(r.text)}</tspan>`).join('');
+        return `<text x="${n(s.x)}" y="${n(s.y)}"${s.anchor !== 'start' ? ` text-anchor="${s.anchor}"` : ''}>${spans}</text>`;
+      }
+      case 'diamond':
+        return `<path d="M${n(s.cx)} ${n(s.cy - s.r)}L${n(s.cx + s.r)} ${n(s.cy)}L${n(s.cx)} ${n(s.cy + s.r)}L${n(s.cx - s.r)} ${n(s.cy)}Z" fill="${s.fill}"${s.stroke ? ` stroke="${s.stroke}" stroke-width="${s.sw || 1}"` : ''}/>`;
+      case 'circle':
+        return `<circle cx="${n(s.cx)}" cy="${n(s.cy)}" r="${s.r}" fill="${s.fill}"${s.stroke ? ` stroke="${s.stroke}" stroke-width="${s.sw || 1}"` : ''}${dashA(s.dash)}/>`;
+      case 'poly':
+        return s.closed
+          ? `<polygon points="${pts(s.pts)}" fill="${s.fill}"/>`
+          : `<polyline points="${pts(s.pts)}" fill="none" stroke="${s.stroke}" stroke-width="${s.sw || 1}" stroke-linejoin="round"${dashA(s.dash)}/>`;
+      case 'hit':
+        return interactive ? `<rect class="${s.cls}" data-handle="${s.handle}" x="${n(s.x)}" y="${n(s.y)}" width="${n(Math.max(1, s.w))}" height="${n(s.h)}" fill="transparent">${s.title ? `<title>${esc(s.title)}</title>` : ''}</rect>` : '';
+      case 'hitpoly':
+        return interactive ? `<polyline class="h-linkline" points="${pts(s.pts)}" fill="none" stroke="transparent" stroke-width="9">${s.title ? `<title>${esc(s.title)}</title>` : ''}</polyline>` : '';
+      case 'group': {
+        const inner = s.children.map(shape).join('');
+        return `<g${s.id ? ` data-id="${s.id}"` : ''}${s.link ? ` data-link="${s.link}"` : ''}>${inner}</g>`;
+      }
+    }
+    return '';
+  };
+  const body = lay.layers.map(layer => layer.map(shape).join('\n')).join('\n');
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${lay.W}" height="${lay.H}" viewBox="0 0 ${lay.W} ${lay.H}" font-family="${esc(lay.font)}">
+<rect width="${lay.W}" height="${lay.H}" fill="${lay.bg}"/>
+${body}
 </svg>`;
-  return { svg, W, H, geom: { r0, r1: r1x, unit, dayW } };
+}
+
+/* Compatibilidad: calcula + dibuja en un paso */
+function buildChart(p, { width, interactive, fixed }) {
+  const lay = layoutChart(p, { width, fixed, selId: interactive ? S.sel : null, selLink: interactive ? S.selLink : null });
+  return { svg: renderSVG(lay, { interactive }), W: lay.W, H: lay.H, geom: lay.geom, layout: lay };
 }
 
 function chartWidth() { return Math.max($('#chartWrap').clientWidth - 34, 720); }
@@ -756,15 +948,24 @@ function renderChart() {
   $('#chart').innerHTML = res.svg; S.geom = res.geom;
 }
 
-/* ----- arrastrar barras e hitos ----- */
+/* ----- interacción en el diagrama: mover, redimensionar, crear y seleccionar dependencias ----- */
 function onChartDown(e) {
   if (e.button !== 0 || !S.p) return;
-  const h = e.target.closest('[data-handle]'); const g = e.target.closest('[data-id]');
-  if (!h || !g) { if (S.sel) { S.sel = null; renderChart(); highlightRow(); } return; }
+  const h = e.target.closest('[data-handle]'); const g = e.target.closest('[data-id]'); const lk = e.target.closest('[data-link]');
+  if (lk && !h) { // clic en una flecha: seleccionar la dependencia
+    S.selLink = lk.dataset.link; S.sel = null; renderChart(); highlightRow();
+    setStatus('Dependencia seleccionada · Supr para eliminar'); return;
+  }
+  if (!h || !g) { if (S.sel || S.selLink) { S.sel = null; S.selLink = null; renderChart(); highlightRow(); } return; }
   const it = S.p.items.find(i => i.id === g.dataset.id); if (!it) return;
   e.preventDefault();
+  S.selLink = null;
+  if (h.dataset.handle === 'link') return startLinkDrag(e, it);
   S.sel = it.id;
-  S.drag = { id: it.id, mode: h.dataset.handle, x0: e.clientX, s: toDay(it.start), e: toDay(it.end || it.start), moved: false };
+  S.drag = {
+    id: it.id, mode: h.dataset.handle, x0: e.clientX, s: toDay(it.start), e: toDay(it.end || it.start), moved: false,
+    orig: new Map(S.p.items.map(i => [i.id, [i.start, i.end]])),
+  };
   S.dragRange = { ...S.geom };
   renderChart(); highlightRow();
   window.addEventListener('pointermove', onChartMove);
@@ -780,11 +981,12 @@ function onChartMove(e) {
   if (d.mode === 'move' || it.type === 'milestone') { s += dd; en += dd; }
   else if (d.mode === 'start') s = Math.min(d.s + dd, d.e);
   else if (d.mode === 'end') en = Math.max(d.e + dd, d.s);
-  const ns = fromDay(s), ne = fromDay(it.type === 'milestone' ? s : en);
-  if (ns !== it.start || ne !== it.end) {
-    it.start = ns; it.end = ne; renderChart();
-    setStatus(`${it.name || 'Elemento'}: ${it.type === 'milestone' ? dFull(s) : dFull(s) + ' – ' + dFull(en)}`);
-  }
+  // Restaurar las fechas originales antes de reprogramar: si el usuario retrocede, las sucesoras vuelven a su sitio.
+  for (const x of S.p.items) { const o = d.orig.get(x.id); if (o) { x.start = o[0]; x.end = o[1]; } }
+  it.start = fromDay(s); it.end = fromDay(it.type === 'milestone' ? s : en);
+  const pushed = S.p.settings.autoSchedule ? reschedule(S.p) : 0;
+  renderChart();
+  setStatus(`${it.name || 'Elemento'}: ${it.type === 'milestone' ? dFull(toDay(it.start)) : dFull(toDay(it.start)) + ' – ' + dFull(toDay(it.end))}${pushed ? ' · sucesoras ajustadas' : ''}`);
 }
 function onChartUp() {
   window.removeEventListener('pointermove', onChartMove);
@@ -792,6 +994,42 @@ function onChartUp() {
   if (d && d.moved) changed(); else { renderChart(); }
   if (S.tab !== 'items') { S.tab = 'items'; renderPanel(); }
   highlightRow(true);
+}
+
+/* Crear dependencia arrastrando desde el asa ○ hasta otra tarea o hito */
+function startLinkDrag(e, from) {
+  const svg = $('#chart svg'); const box = svg.getBoundingClientRect();
+  const sx = e.clientX - box.left, sy = e.clientY - box.top;
+  const ns = 'http://www.w3.org/2000/svg';
+  const line = document.createElementNS(ns, 'line');
+  line.setAttribute('x1', sx); line.setAttribute('y1', sy); line.setAttribute('x2', sx); line.setAttribute('y2', sy);
+  line.setAttribute('stroke', (THEMES[S.p.settings.theme] || THEMES.oceano).text); line.setAttribute('stroke-width', '1.5'); line.setAttribute('stroke-dasharray', '4 3');
+  line.setAttribute('pointer-events', 'none');
+  svg.appendChild(line);
+  setStatus('Suelta sobre la tarea o hito sucesor…');
+  const mv = ev => { const b = svg.getBoundingClientRect(); line.setAttribute('x2', ev.clientX - b.left); line.setAttribute('y2', ev.clientY - b.top); };
+  window.addEventListener('pointermove', mv);
+  window.addEventListener('pointerup', ev => {
+    window.removeEventListener('pointermove', mv); line.parentNode && line.parentNode.removeChild(line);
+    const target = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('#chart [data-id]');
+    if (!target || target.dataset.id === from.id) { setStatus(''); return; }
+    addLink(from.id, target.dataset.id, 'FS', 0);
+  }, { once: true });
+}
+function addLink(from, to, type = 'FS', lag = 0) {
+  const p = S.p;
+  if (p.links.some(l => l.from === from && l.to === to)) { toast('Esa dependencia ya existe.'); return false; }
+  if (wouldCycle(p, from, to)) { toast('No se puede: esa dependencia crearía un ciclo.', true); return false; }
+  const l = { id: uid(), from, to, type, lag };
+  p.links.push(l); S.selLink = l.id; S.sel = null;
+  changed();
+  const byId = itemMap(p);
+  toast(`Dependencia creada: ${byId.get(from).name || '—'} → ${byId.get(to).name || '—'}`);
+  return true;
+}
+function deleteLink(id) {
+  const i = S.p.links.findIndex(l => l.id === id); if (i < 0) return;
+  S.p.links.splice(i, 1); S.selLink = null; changed(); toast('Dependencia eliminada');
 }
 function highlightRow(scroll) {
   $$('#tab-items tr[data-id]').forEach(tr => tr.classList.toggle('sel', tr.dataset.id === S.sel));
@@ -821,7 +1059,8 @@ function addItem(type) {
 }
 function deleteItem(id) {
   const i = S.p.items.findIndex(x => x.id === id); if (i < 0) return;
-  S.p.items.splice(i, 1); if (S.sel === id) S.sel = null; changed();
+  S.p.items.splice(i, 1); S.p.links = S.p.links.filter(l => l.from !== id && l.to !== id);
+  if (S.sel === id) S.sel = null; changed();
 }
 
 function onItemsInput(e) {
@@ -851,7 +1090,27 @@ function onItemsChange(e) {
       it.end = toDay(el.value) < toDay(it.start) ? it.start : el.value; return changed();
     case 'lane': it.lane = el.value; return changed();
     case 'progress': it.progress = clamp(Math.round(+el.value || 0), 0, 100); return changed();
+    case 'pred': return setPredecessors(it, el);
   }
+}
+function setPredecessors(it, el) {
+  const p = S.p; const revert = msg => { toast(msg, true); el.value = predText(p, it.id); };
+  let list; try { list = parsePred(el.value); } catch (err) { return revert(err.message); }
+  const old = p.links; const next = [];
+  for (const t of list) {
+    const src = p.items[t.row - 1];
+    if (!src) return revert(`No existe la fila ${t.row}.`);
+    if (src.id === it.id) return revert('Un elemento no puede depender de sí mismo.');
+    if (next.some(l => l.from === src.id)) continue;
+    const prev = old.find(l => l.from === src.id && l.to === it.id);
+    next.push({ id: prev ? prev.id : uid(), from: src.id, to: it.id, type: t.type, lag: t.lag, row: t.row });
+  }
+  p.links = old.filter(l => l.to !== it.id);
+  for (const l of next) {
+    if (wouldCycle(p, l.from, l.to)) { p.links = old; return revert(`La fila ${l.row} crearía un ciclo de dependencias.`); }
+    delete l.row; p.links.push(l);
+  }
+  changed();
 }
 function onItemsClick(e) {
   const tr = e.target.closest('tr[data-id]'); if (!tr) return;
@@ -967,8 +1226,8 @@ async function exportAs(kind) {
   } else if (kind === 'csv') {
     const laneName = id => (S.p.lanes.find(l => l.id === id) || {}).name || '';
     const q = v => { v = String(v ?? ''); return /[",\n;]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
-    const lines = [['Nombre', 'Tipo', 'Inicio', 'Fin', 'Carril', 'Progreso', 'Color'].join(',')];
-    S.p.items.forEach(it => lines.push([it.name, it.type === 'milestone' ? 'Hito' : 'Tarea', it.start, it.end, laneName(it.lane), it.progress, it.color || ''].map(q).join(',')));
+    const lines = [['#', 'Nombre', 'Tipo', 'Inicio', 'Fin', 'Carril', 'Progreso', 'Predecesoras', 'Color'].join(',')];
+    S.p.items.forEach((it, i) => lines.push([i + 1, it.name, it.type === 'milestone' ? 'Hito' : 'Tarea', it.start, it.end, laneName(it.lane), it.progress, predText(S.p, it.id), it.color || ''].map(q).join(',')));
     download(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }), baseName() + '.csv');
   } else if (kind === 'json') {
     download(new Blob([JSON.stringify({ ...S.p, updated: new Date().toISOString() }, null, 2)], { type: 'application/json' }), baseName() + FILE_EXT);
@@ -1012,7 +1271,7 @@ async function importCSV(file) {
   if (rows.length < 2) { toast('El CSV no tiene filas de datos.', true); return; }
   const norm = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
   const head = rows[0].map(norm);
-  const col = keys => head.findIndex(h => keys.some(k => h === k || h.includes(k)));
+  const col = keys => { const ex = head.findIndex(h => keys.includes(h)); return ex >= 0 ? ex : head.findIndex(h => keys.some(k => k.length > 2 && h.includes(k))); };
   const C = {
     name: col(['nombre', 'name', 'tarea', 'task', 'titulo', 'title', 'actividad']),
     type: col(['tipo', 'type']),
@@ -1021,14 +1280,16 @@ async function importCSV(file) {
     lane: col(['carril', 'lane', 'swimlane', 'grupo', 'group', 'fase', 'phase', 'equipo', 'team']),
     progress: col(['progreso', 'progress', 'avance', '%', 'complete']),
     color: col(['color']),
+    pred: col(['predecesoras', 'predecesora', 'predecessors', 'predecessor', 'dependencias', 'depende de']),
   };
   if (C.start < 0) { toast('No encontré una columna de fecha de inicio (“Inicio” o “Start”).', true); return; }
   if (C.name < 0) C.name = 0;
   if (!S.p) await createProject(file.name.replace(/\.(csv|txt)$/i, ''));
   if (!S.p) return;
   const laneByName = new Map(S.p.lanes.map(l => [norm(l.name), l]));
-  let added = 0, skipped = 0;
-  for (const r of rows.slice(1)) {
+  let added = 0, skipped = 0, linksAdded = 0, linkErrors = 0;
+  const rowId = new Map(); const preds = [];
+  for (const [ri, r] of rows.slice(1).entries()) {
     const start = parseDate(r[C.start]); if (!start) { skipped++; continue; }
     let end = C.end >= 0 ? parseDate(r[C.end]) : null;
     const tRaw = C.type >= 0 ? norm(r[C.type] || '') : '';
@@ -1038,11 +1299,22 @@ async function importCSV(file) {
     const ln = C.lane >= 0 ? (r[C.lane] || '').trim() : '';
     if (ln) { let l = laneByName.get(norm(ln)); if (!l) { l = { id: uid(), name: ln, color: null }; S.p.lanes.push(l); laneByName.set(norm(ln), l); } lane = l.id; }
     const color = C.color >= 0 && /^#[0-9a-f]{6}$/i.test((r[C.color] || '').trim()) ? r[C.color].trim() : null;
-    S.p.items.push({ id: uid(), type, name: (r[C.name] || '').trim(), start, end: type === 'milestone' ? start : end, lane, progress: clamp(parseInt(C.progress >= 0 ? r[C.progress] : 0) || 0, 0, 100), color });
+    const nid = uid(); rowId.set(ri + 1, nid);
+    if (C.pred >= 0 && (r[C.pred] || '').trim()) preds.push([nid, r[C.pred]]);
+    S.p.items.push({ id: nid, type, name: (r[C.name] || '').trim(), start, end: type === 'milestone' ? start : end, lane, progress: clamp(parseInt(C.progress >= 0 ? r[C.progress] : 0) || 0, 0, 100), color });
     added++;
   }
+  // Las predecesoras del CSV se refieren al número de fila de datos del propio CSV
+  for (const [to, txt] of preds) {
+    let list; try { list = parsePred(txt); } catch { linkErrors++; continue; }
+    for (const t of list) {
+      const from = rowId.get(t.row);
+      if (!from || from === to || S.p.links.some(l => l.from === from && l.to === to) || wouldCycle(S.p, from, to)) { linkErrors++; continue; }
+      S.p.links.push({ id: uid(), from, to, type: t.type, lag: t.lag }); linksAdded++;
+    }
+  }
   S.tab = 'items'; changed();
-  toast(`Importados ${added} elemento(s)` + (skipped ? ` · ${skipped} fila(s) sin fecha válida omitidas` : ''));
+  toast(`Importados ${added} elemento(s)` + (linksAdded ? ` y ${linksAdded} dependencia(s)` : '') + (skipped ? ` · ${skipped} fila(s) sin fecha válida omitidas` : '') + (linkErrors ? ` · ${linkErrors} predecesora(s) no válidas` : ''));
 }
 
 /* ================================================================ eventos */
@@ -1117,8 +1389,9 @@ function bindUI() {
     if (inField) return;
     if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
     else if (mod && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) { e.preventDefault(); redo(); }
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && S.selLink && S.p) { e.preventDefault(); deleteLink(S.selLink); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && S.sel && S.p) { e.preventDefault(); deleteItem(S.sel); }
-    else if (e.key === 'Escape' && S.sel) { S.sel = null; renderChart(); highlightRow(); }
+    else if (e.key === 'Escape' && (S.sel || S.selLink)) { S.sel = null; S.selLink = null; renderChart(); highlightRow(); }
   });
   window.addEventListener('beforeunload', e => { if (S.saveTimer) { saveNow(); e.preventDefault(); e.returnValue = ''; } });
 }
