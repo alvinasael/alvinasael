@@ -114,7 +114,7 @@ const FONTS = {
 
 /* ================================================================ modelo */
 function defaultSettings() {
-  return { theme: 'oceano', font: 'sistema', scale: 'auto', layout: 'gantt', shape: 'rounded', showToday: true, showDates: true, showProgress: true, showTitle: true, showLinks: true, autoSchedule: true, rangeStart: '', rangeEnd: '' };
+  return { theme: 'oceano', font: 'sistema', scale: 'auto', layout: 'gantt', shape: 'rounded', showToday: true, showDates: true, showProgress: true, showTitle: true, showLinks: true, scheduleMode: 'auto', useWorkdays: true, workdays: [1, 2, 3, 4, 5], holidays: [], showNonWork: true, rangeStart: '', rangeEnd: '' };
 }
 function newProject(title) {
   return { app: 'timeline-studio', version: 1, title: title || 'Nuevo proyecto', subtitle: '', settings: defaultSettings(), lanes: [], items: [], links: [], updated: new Date().toISOString() };
@@ -123,7 +123,14 @@ function normalize(p) {
   p = p && typeof p === 'object' ? p : {};
   p.app = 'timeline-studio'; p.version = 1;
   p.title = p.title || 'Sin título'; p.subtitle = p.subtitle || '';
-  p.settings = { ...defaultSettings(), ...(p.settings || {}) };
+  const rawSet = p.settings || {};
+  p.settings = { ...defaultSettings(), ...rawSet };
+  // Proyectos anteriores a los modos de programación: conservar su comportamiento (empujar / manual)
+  if (!('scheduleMode' in rawSet)) p.settings.scheduleMode = rawSet.autoSchedule === false ? 'off' : 'push';
+  delete p.settings.autoSchedule;
+  if (!['off', 'push', 'auto'].includes(p.settings.scheduleMode)) p.settings.scheduleMode = 'push';
+  p.settings.workdays = (Array.isArray(p.settings.workdays) ? p.settings.workdays : [1, 2, 3, 4, 5]).map(Number).filter(n => n >= 0 && n <= 6);
+  p.settings.holidays = (Array.isArray(p.settings.holidays) ? p.settings.holidays : []).filter(h => h && isISO(h.date)).map(h => ({ date: h.date, name: String(h.name || '') }));
   p.lanes = (Array.isArray(p.lanes) ? p.lanes : []).filter(l => l && typeof l === 'object');
   p.lanes.forEach(l => { l.id = l.id || uid(); l.name = l.name || 'Carril'; l.color = l.color || null; });
   p.items = (Array.isArray(p.items) ? p.items : []).filter(i => i && isISO(i.start));
@@ -164,7 +171,10 @@ function sampleProject() {
     t('Campaña de comunicación', 112, 150, L[3]), t('Capacitación', 133, 148, L[3]), ms('Lanzamiento público', 157, L[3]),
   ];
   const I = p.items, k = (a, b, type = 'FS', lag = 0) => ({ id: uid(), from: I[a].id, to: I[b].id, type, lag });
-  p.links = [k(3, 4, 'SS', 14), k(5, 1), k(7, 8), k(9, 10), k(10, 11), k(11, 12), k(12, 13, 'SS', 14), k(13, 2), k(15, 16)];
+  p.links = [k(3, 4, 'SS', 10), k(5, 1), k(7, 8), k(9, 10), k(10, 11), k(11, 12), k(12, 13, 'SS', 10), k(13, 2), k(15, 16)];
+  const cal = calOf(p);
+  p.items.forEach(it => { if (it.type === 'task') placeAt(cal, it, toDay(it.start)); });
+  reschedule(p, 'push'); absorbSlack(p);
   return p;
 }
 
@@ -348,7 +358,7 @@ function commit() {
   S.redo = []; S.snap = s; updateUndoButtons();
 }
 function changed({ panel = true } = {}) {
-  if (S.p && S.p.settings.autoSchedule && reschedule(S.p)) panel = true;
+  if (S.p && reschedule(S.p)) panel = true;
   commit(); if (panel) renderPanel(); renderChart(); scheduleSave();
 }
 function live() { renderChart(); scheduleSave(); }
@@ -452,8 +462,8 @@ function renderPanel() {
   if (!S.p) return;
   $$('.tabs > button[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === S.tab));
   $$('.tab-actions').forEach(a => { a.hidden = a.dataset.for !== S.tab; });
-  ['items', 'lanes', 'style'].forEach(t => { $('#tab-' + t).hidden = t !== S.tab; });
-  if (S.tab === 'items') renderItems(); else if (S.tab === 'lanes') renderLanes(); else renderStyle();
+  ['items', 'lanes', 'calendar', 'style'].forEach(t => { $('#tab-' + t).hidden = t !== S.tab; });
+  if (S.tab === 'items') renderItems(); else if (S.tab === 'lanes') renderLanes(); else if (S.tab === 'calendar') renderCalendar(); else renderStyle();
 }
 
 const theme = () => THEMES[S.p.settings.theme] || THEMES.oceano;
@@ -467,11 +477,12 @@ function itemColor(it) {
 const opt = (v, label, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(label)}</option>`;
 
 function renderItems() {
-  const p = S.p; const box = $('#tab-items');
+  const p = S.p; const box = $('#tab-items'); const cal = calOf(p);
   const laneOpts = cur => opt('', '— Sin carril —', cur) + p.lanes.map(l => opt(l.id, l.name, cur)).join('');
   const rows = p.items.map((it, i) => {
     const ms = it.type === 'milestone';
-    const dur = ms ? '—' : `${toDay(it.end) - toDay(it.start) + 1} d`;
+    const nat = toDay(it.end) - toDay(it.start) + 1, wdur = cal ? workDur(cal, it) : nat;
+    const dur = ms ? '—' : `<span title="${cal ? `${wdur} días laborables · ${nat} naturales` : `${nat} días`}">${wdur} d</span>`;
     return `<tr data-id="${it.id}" class="${S.sel === it.id ? 'sel' : ''}">
       <td class="c-grip"><span class="grip" title="Arrastra para reordenar">⠿</span></td>
       <td class="c-num">${i + 1}</td>
@@ -487,7 +498,7 @@ function renderItems() {
       <td class="c-act" style="width:80px"><button data-act="dup" title="Duplicar">⧉</button><button data-act="del" title="Eliminar" class="danger">✕</button></td>
     </tr>`;
   }).join('');
-  box.innerHTML = `<table class="grid"><thead><tr><th></th><th>#</th><th>Tipo</th><th>Nombre</th><th>Inicio</th><th>Fin</th><th>Duración</th><th title="Número de fila de las tareas de las que depende. FC = fin a comienzo (por defecto), CC = comienzo a comienzo, FF = fin a fin, CF = comienzo a fin; +/- días de desfase.">Predecesoras ⓘ</th><th>Carril</th><th>% Avance</th><th>Color</th><th></th></tr></thead>
+  box.innerHTML = `<table class="grid"><thead><tr><th></th><th>#</th><th>Tipo</th><th>Nombre</th><th>Inicio</th><th>Fin</th><th>Duración</th><th title="Número de fila de las tareas de las que depende. FC = fin a comienzo (por defecto), CC = comienzo a comienzo, FF = fin a fin, CF = comienzo a fin; +/- días laborables de desfase.">Predecesoras ⓘ</th><th>Carril</th><th>% Avance</th><th>Color</th><th></th></tr></thead>
     <tbody>${rows || `<tr class="empty-row"><td colspan="12">Sin elementos. Usa “+ Tarea” o “+ Hito”, o importa un CSV desde Excel.</td></tr>`}</tbody></table>`;
 }
 
@@ -507,6 +518,69 @@ function renderLanes() {
     <tbody>${rows || `<tr class="empty-row"><td colspan="5">Sin carriles. Los carriles agrupan tareas por equipo, fase o responsable.</td></tr>`}</tbody></table>`;
 }
 
+const WD_LONG = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+function renderCalendar() {
+  const st = S.p.settings; const box = $('#tab-calendar');
+  const days = [1, 2, 3, 4, 5, 6, 0].map(d => `<label class="check"><input type="checkbox" data-wd="${d}"${st.workdays.includes(d) ? ' checked' : ''}${st.useWorkdays ? '' : ' disabled'}> ${WD_LONG[d]}</label>`).join('');
+  const hol = [...st.holidays].sort((a, b) => a.date.localeCompare(b.date));
+  const rows = hol.map(h => `<tr data-hol="${h.date}"><td style="width:160px"><input type="date" data-hf="date" value="${h.date}"></td><td><input data-hf="name" value="${esc(h.name)}" placeholder="Nombre del feriado"></td><td class="c-dur" style="width:110px">${WD_LONG[ymd(toDay(h.date))[3]]}</td><td class="c-act" style="width:50px"><button data-hact="del" class="danger" title="Quitar">✕</button></td></tr>`).join('');
+  box.innerHTML = `<div class="cal-form">
+    <section>
+      <label class="check strong"><input type="checkbox" data-cs="useWorkdays"${st.useWorkdays ? ' checked' : ''}> Usar calendario laboral</label>
+      <p class="hint">Con el calendario activo, la duración y los desfases de las dependencias (+2d) se cuentan en días laborables, y las tareas reprogramadas empiezan en un día laborable.</p>
+      <h4>Días laborables</h4><div class="wd-list">${days}</div>
+      <label class="check"><input type="checkbox" data-cs="showNonWork"${st.showNonWork ? ' checked' : ''}${st.useWorkdays ? '' : ' disabled'}> Sombrear días no laborables en el diagrama</label>
+    </section>
+    <section>
+      <h4>Feriados <button class="small" data-hact="add"${st.useWorkdays ? '' : ' disabled'}>+ Feriado</button></h4>
+      <table class="grid" style="min-width:420px"><thead><tr><th>Fecha</th><th>Nombre</th><th>Día</th><th></th></tr></thead>
+      <tbody>${rows || '<tr class="empty-row"><td colspan="4">Sin feriados.</td></tr>'}</tbody></table>
+    </section>
+  </div>`;
+}
+/* Cambiar días laborables o feriados conserva la duración LABORAL de cada tarea (como MS Project):
+ * una tarea de 5 días laborables que recibe un feriado en medio termina un día después. */
+function changeCalendar(fn) {
+  const old = calOf(S.p);
+  const dur = new Map(S.p.items.filter(i => i.type === 'task').map(i => [i.id, workDur(old, i)]));
+  fn();
+  const cal = calOf(S.p);
+  if (cal) for (const it of S.p.items) {
+    const wd = dur.get(it.id); if (!wd) continue;
+    const st = nextWork(cal, toDay(it.start)); it.start = fromDay(st); it.end = fromDay(endFromStart(cal, st, wd));
+  }
+  changed();
+}
+function onCalendarChange(e) {
+  const el = e.target; const st = S.p.settings;
+  if (el.dataset.cs === 'useWorkdays') { st.useWorkdays = el.checked; return changed(); } // activar/desactivar conserva las fechas
+  if (el.dataset.cs) { st[el.dataset.cs] = el.checked; return changed(); }
+  if (el.dataset.wd != null) {
+    const d = +el.dataset.wd; const set = new Set(st.workdays);
+    if (el.checked) set.add(d); else set.delete(d);
+    if (!set.size) { el.checked = true; toast('Debe haber al menos un día laborable.', true); return; }
+    return changeCalendar(() => { st.workdays = [...set].sort(); });
+  }
+  const f = el.dataset.hf; if (!f) return;
+  const h = st.holidays.find(x => x.date === el.closest('tr').dataset.hol); if (!h) return;
+  if (f === 'date') {
+    if (!isISO(el.value) || st.holidays.some(x => x.date === el.value && x !== h)) { el.value = h.date; toast('Fecha no válida o repetida.', true); return; }
+    return changeCalendar(() => { h.date = el.value; });
+  }
+  h.name = el.value; changed({ panel: false });
+}
+function onCalendarClick(e) {
+  const act = e.target.closest('button')?.dataset.hact; if (!act) return;
+  const st = S.p.settings;
+  if (act === 'add') {
+    let d = todayDay(); while (st.holidays.some(h => h.date === fromDay(d))) d++;
+    changeCalendar(() => { st.holidays.push({ date: fromDay(d), name: '' }); });
+    const inp = $(`#tab-calendar tr[data-hol="${fromDay(d)}"] input[data-hf="date"]`); if (inp) inp.focus();
+  } else if (act === 'del') {
+    const date = e.target.closest('tr').dataset.hol; changeCalendar(() => { st.holidays = st.holidays.filter(h => h.date !== date); });
+  }
+}
+
 function renderStyle() {
   const s = S.p.settings; const box = $('#tab-style');
   const themeOpts = Object.entries(THEMES).map(([k, t]) => opt(k, t.name, s.theme)).join('');
@@ -517,6 +591,7 @@ function renderStyle() {
     <label>Tipografía<select data-s="font">${Object.entries(FONTS).map(([k, f]) => opt(k, f.name, s.font)).join('')}</select></label>
     <label>Escala de tiempo<select data-s="scale">${opt('auto', 'Automática', s.scale)}${opt('day', 'Días', s.scale)}${opt('week', 'Semanas', s.scale)}${opt('month', 'Meses', s.scale)}${opt('quarter', 'Trimestres', s.scale)}${opt('year', 'Años', s.scale)}</select></label>
     <label>Distribución<select data-s="layout">${opt('gantt', 'Gantt (una tarea por fila)', s.layout)}${opt('compact', 'Compacta (timeline)', s.layout)}</select></label>
+    <label>Programación con dependencias<select data-s="scheduleMode">${opt('auto', 'Automática (sucesoras pegadas)', s.scheduleMode)}${opt('push', 'Empujar sucesoras (no adelantar)', s.scheduleMode)}${opt('off', 'Manual (solo marcar conflictos)', s.scheduleMode)}</select></label>
     <label>Forma de las barras<select data-s="shape">${opt('rounded', 'Redondeada', s.shape)}${opt('square', 'Rectangular', s.shape)}${opt('pill', 'Píldora', s.shape)}</select></label>
     <label>Inicio del rango<input type="date" data-s="rangeStart" value="${esc(s.rangeStart)}"><span class="hint">Vacío = automático</span></label>
     <label>Fin del rango<input type="date" data-s="rangeEnd" value="${esc(s.rangeEnd)}"><span class="hint">Vacío = automático</span></label>
@@ -526,7 +601,7 @@ function renderStyle() {
     ${chk('showDates', 'Mostrar fechas junto a las barras')}
     ${chk('showProgress', 'Mostrar % de avance')}
     ${chk('showLinks', 'Mostrar dependencias (flechas)')}
-    ${chk('autoSchedule', 'Mover sucesoras automáticamente')}
+
   </div>`;
 }
 
@@ -546,16 +621,74 @@ function predFinish(a) { return a.type === 'milestone' ? toDay(a.start) : toDay(
 function succStart(b) { return toDay(b.start) + (b.type === 'milestone' ? 1 : 0); }
 function succFinish(b) { return b.type === 'milestone' ? toDay(b.start) + 1 : toDay(b.end) + 1; }
 
-/* Holgura de un vínculo en días: negativa = la sucesora viola la dependencia. */
+/* ---------------------------------------------------------------- calendario laboral
+ * Días como enteros (días desde 1970). cal = null significa "todos los días son laborables". */
+function calOf(p) {
+  const st = p.settings;
+  if (!st.useWorkdays || !st.workdays || !st.workdays.length) return null;
+  return { wd: new Set(st.workdays), hol: new Set((st.holidays || []).map(h => toDay(h.date))) };
+}
+function isWork(cal, d) { return !cal || (cal.wd.has(ymd(d)[3]) && !cal.hol.has(d)); }
+function nextWork(cal, d) { if (!cal) return d; for (let i = 0; i < 3700 && !isWork(cal, d); i++) d++; return d; }
+function prevWork(cal, d) { if (!cal) return d; for (let i = 0; i < 3700 && !isWork(cal, d); i++) d--; return d; }
+/* Avanza (n>0) o retrocede (n<0) n días laborables desde el instante t (inicio de día) */
+function workShift(cal, t, n) {
+  if (n > 0) for (let i = 0; i < n; i++) t = nextWork(cal, t) + 1;
+  else for (let i = 0; i < -n; i++) t = prevWork(cal, t - 1);
+  return t;
+}
+/* Días laborables en [a, b) con signo */
+function workCount(cal, a, b) {
+  if (b < a) return -workCount(cal, b, a);
+  if (!cal) return b - a;
+  let n = 0; for (let d = a; d < b; d++) if (isWork(cal, d)) n++;
+  return n;
+}
+function workDur(cal, it) { return workCount(cal, toDay(it.start), toDay(it.end) + 1); }
+function endFromStart(cal, st, wd) {
+  if (!cal) return st + wd - 1;
+  let d = st, n = 0;
+  for (let i = 0; i < 40000; i++, d++) if (isWork(cal, d) && ++n >= wd) return d;
+  return d;
+}
+function startFromEnd(cal, en, wd) {
+  if (!cal) return en - wd + 1;
+  let d = en, n = 0;
+  for (let i = 0; i < 40000; i++, d--) if (isWork(cal, d) && ++n >= wd) return d;
+  return d;
+}
+/* Coloca un elemento para que empiece en el día st, conservando su duración laboral */
+function placeAt(cal, it, st) {
+  if (it.type === 'milestone') { it.start = it.end = fromDay(st); return; }
+  const wd = workDur(cal, it);
+  if (!cal || wd <= 0) { const len = toDay(it.end) - toDay(it.start); it.start = fromDay(st); it.end = fromDay(st + len); return; }
+  st = nextWork(cal, st);
+  it.start = fromDay(st); it.end = fromDay(endFromStart(cal, st, wd));
+}
+
+/* ---------------------------------------------------------------- restricciones de dependencias
+ * linkReq devuelve el día de inicio más temprano que la dependencia l permite a la sucesora B.
+ * Los desfases (lag) se cuentan en días laborables. */
+function linkReq(cal, l, A, B) {
+  const lag = l.lag || 0;
+  const base = (l.type === 'SS' || l.type === 'SF') ? predStart(A) : predFinish(A);
+  const E = workShift(cal, base, lag);                    // instante requerido
+  const startType = l.type === 'FS' || l.type === 'SS';
+  if (B.type === 'milestone') {                           // el hito es un punto al final de su día
+    let r = E - 1;
+    if (A.type === 'milestone' && startType) r = Math.max(r, toDay(A.start) + (lag > 0 ? lag : 0));
+    return r;
+  }
+  if (startType) return nextWork(cal, E);
+  // FF / CF: el fin de B (fin de su último día) debe ser >= E
+  const wd = workDur(cal, B);
+  if (!cal || wd <= 0) return E - 1 - (toDay(B.end) - toDay(B.start));
+  return startFromEnd(cal, prevWork(cal, E - 1), wd);
+}
+/* Holgura de un vínculo en días naturales: negativa = la sucesora viola la dependencia. */
 function linkSlack(p, l, byId) {
   const a = byId.get(l.from), b = byId.get(l.to); if (!a || !b) return null;
-  const lag = l.lag || 0;
-  switch (l.type) {
-    case 'SS': return succStart(b) - (predStart(a) + lag);
-    case 'FF': return succFinish(b) - (predFinish(a) + lag);
-    case 'SF': return succFinish(b) - (predStart(a) + lag);
-    default: return succStart(b) - (predFinish(a) + lag);
-  }
+  return toDay(b.start) - linkReq(calOf(p), l, a, b);
 }
 const itemMap = p => new Map(p.items.map(i => [i.id, i]));
 
@@ -568,24 +701,58 @@ function wouldCycle(p, from, to) {
   return false;
 }
 
-/* Programación automática: empuja hacia adelante las sucesoras que violan una dependencia
- * (conserva su duración). No adelanta tareas: solo resuelve conflictos. */
-function reschedule(p) {
-  if (!p.links.length) return 0;
-  const byId = itemMap(p); let moved = 0;
-  for (let pass = 0; pass < p.items.length + 2; pass++) {
-    let any = false;
-    for (const l of p.links) {
-      const s = linkSlack(p, l, byId);
-      if (s !== null && s < 0) {
-        const b = byId.get(l.to);
-        b.start = fromDay(toDay(b.start) - s); b.end = fromDay(toDay(b.end) - s);
-        any = true; moved++;
-      }
+/* Orden topológico de los elementos según las dependencias (no hay ciclos: se rechazan al crearlas) */
+function topoOrder(p) {
+  const indeg = new Map(p.items.map(i => [i.id, 0])); const out = new Map();
+  for (const l of p.links) { indeg.set(l.to, (indeg.get(l.to) || 0) + 1); if (!out.has(l.from)) out.set(l.from, []); out.get(l.from).push(l.to); }
+  const q = p.items.filter(i => !indeg.get(i.id)).map(i => i.id); const order = [];
+  while (q.length) { const id = q.shift(); order.push(id); for (const t of out.get(id) || []) { indeg.set(t, indeg.get(t) - 1); if (!indeg.get(t)) q.push(t); } }
+  return order;
+}
+function incomingMap(p) { const m = new Map(); p.links.forEach(l => { if (!m.has(l.to)) m.set(l.to, []); m.get(l.to).push(l); }); return m; }
+function requiredStart(cal, ls, B, byId) {
+  let req = -Infinity;
+  for (const l of ls) { const A = byId.get(l.from); if (A) req = Math.max(req, linkReq(cal, l, A, B)); }
+  return req === -Infinity ? null : req;
+}
+
+/* Programación según el modo:
+ *   'auto' → cada elemento con predecesoras empieza exactamente cuando sus dependencias lo permiten
+ *            (se adelanta y se atrasa con ellas), como "lo antes posible" en MS Project.
+ *   'push' → solo se empujan hacia adelante las sucesoras que violan una dependencia.
+ *   'off'  → no se mueve nada (los conflictos se marcan en rojo).
+ * Devuelve cuántos elementos cambiaron de fecha. */
+function reschedule(p, mode = p.settings.scheduleMode) {
+  if (mode === 'off' || !p.links.length) return 0;
+  const cal = calOf(p), byId = itemMap(p), inc = incomingMap(p);
+  let moved = 0;
+  for (const id of topoOrder(p)) {
+    const ls = inc.get(id); if (!ls) continue;
+    const B = byId.get(id); const req = requiredStart(cal, ls, B, byId); if (req === null) continue;
+    const cur = toDay(B.start);
+    if (mode === 'auto' ? req !== cur : req > cur) {
+      const before = B.start + B.end; placeAt(cal, B, req);
+      if (B.start + B.end !== before) moved++;
     }
-    if (!any) break;
   }
   return moved;
+}
+/* Convierte la holgura actual en desfase para que el modo automático conserve las fechas */
+function absorbSlack(p) {
+  const cal = calOf(p), byId = itemMap(p), inc = incomingMap(p);
+  for (const [id, ls] of inc) {
+    const B = byId.get(id); const req = requiredStart(cal, ls, B, byId); if (req === null) continue;
+    const delta = workCount(cal, req, toDay(B.start));
+    if (delta) ls.forEach(l => { l.lag = (l.lag || 0) + delta; });
+  }
+}
+/* En modo automático, mover a mano una sucesora ajusta el desfase de sus dependencias (como en MS Project) */
+function shiftIncomingLags(p, it, oldStart, newStart, origLags) {
+  if (p.settings.scheduleMode !== 'auto') return false;
+  const ls = p.links.filter(l => l.to === it.id); if (!ls.length) return false;
+  const delta = workCount(calOf(p), oldStart, newStart);
+  ls.forEach(l => { l.lag = (origLags ? (origLags.get(l.id) || 0) : (l.lag || 0)) + delta; });
+  return true;
 }
 
 /* Texto de predecesoras al estilo MS Project: "3, 5CC+2d" (números de fila) */
@@ -777,8 +944,9 @@ function layoutChart(p, { width, fixed = null, selId = null, selLink = null }) {
     if (g.ms.length) {
       msSpans = g.ms.map(it => {
         const d = toDay(it.start), cx = X(d) + dayW / 2, name = it.name || '(hito)';
-        const txt = st.showDates ? `${name}  ${dShort(d)}` : name;
-        return { it, d, cx, name, a: cx - 9, b: cx + 14 + tw(txt, 12, 600) };
+        const txt = st.showDates ? `${name}  ${dShort(d)}` : name; const w = tw(txt, 12, 600);
+        const left = cx + 14 + w > W - 6 && cx - 14 - w > L; // sin espacio a la derecha: etiqueta a la izquierda
+        return { it, d, cx, name, left, a: left ? cx - 14 - w : cx - 9, b: left ? cx + 9 : cx + 14 + w };
       }).sort((u, v) => u.a - v.a);
       msLevels = pack(msSpans, 10);
     }
@@ -803,7 +971,7 @@ function layoutChart(p, { width, fixed = null, selId = null, selLink = null }) {
       if (st.showDates) runs.push(run(dShort(s.d), 11, 400, th.muted, 6));
       const ch = [
         { t: 'diamond', cx: s.cx, cy, r: 8, fill: colorOf(s.it), stroke: th.bg, sw: 1.5 },
-        T(s.cx + 13, cy + 4, runs),
+        s.left ? T(s.cx - 13, cy + 4, runs, 'end') : T(s.cx + 13, cy + 4, runs),
         { t: 'hit', x: s.a, y: cy - 10, w: s.b - s.a, h: 20, handle: 'move', cls: 'h-move' },
       ];
       if (sel) ch.push({ t: 'circle', cx: s.cx, cy, r: 12, fill: 'none', stroke: th.text, sw: 1, dash: '3 2', ui: true }, ...linkHandle(s.cx, cy + 14));
@@ -866,6 +1034,17 @@ function layoutChart(p, { width, fixed = null, selId = null, selLink = null }) {
         { t: 'poly', pts: head, fill: col, closed: true },
         { t: 'hitpoly', pts, title: `${(byId.get(l.from) || {}).name || ''} → ${(byId.get(l.to) || {}).name || ''} · ${LINK_NAME[l.type]}${l.lag ? ` ${l.lag > 0 ? '+' : ''}${l.lag} d` : ''}${bad ? ' · CONFLICTO' : ''}` },
       ] });
+    }
+  }
+
+  /* ----- días no laborables (fines de semana y feriados) ----- */
+  const cal = calOf(p);
+  if (cal && st.showNonWork && dayW >= 2.5) {
+    let runStart = null;
+    for (let d = r0; d <= r1x; d++) {
+      const off = d < r1x && !isWork(cal, d);
+      if (off && runStart === null) runStart = d;
+      if (!off && runStart !== null) { grid.push({ t: 'rect', x: X(runStart), y: bodyTop, w: X(d) - X(runStart), h: bodyBottom - bodyTop, fill: th.grid, fillOpacity: .55 }); runStart = null; }
     }
   }
 
@@ -965,6 +1144,7 @@ function onChartDown(e) {
   S.drag = {
     id: it.id, mode: h.dataset.handle, x0: e.clientX, s: toDay(it.start), e: toDay(it.end || it.start), moved: false,
     orig: new Map(S.p.items.map(i => [i.id, [i.start, i.end]])),
+    origLags: new Map(S.p.links.map(l => [l.id, l.lag || 0])),
   };
   S.dragRange = { ...S.geom };
   renderChart(); highlightRow();
@@ -983,8 +1163,10 @@ function onChartMove(e) {
   else if (d.mode === 'end') en = Math.max(d.e + dd, d.s);
   // Restaurar las fechas originales antes de reprogramar: si el usuario retrocede, las sucesoras vuelven a su sitio.
   for (const x of S.p.items) { const o = d.orig.get(x.id); if (o) { x.start = o[0]; x.end = o[1]; } }
+  for (const l of S.p.links) if (d.origLags.has(l.id)) l.lag = d.origLags.get(l.id);
   it.start = fromDay(s); it.end = fromDay(it.type === 'milestone' ? s : en);
-  const pushed = S.p.settings.autoSchedule ? reschedule(S.p) : 0;
+  if (s !== d.s) shiftIncomingLags(S.p, it, d.s, s, d.origLags);
+  const pushed = reschedule(S.p);
   renderChart();
   setStatus(`${it.name || 'Elemento'}: ${it.type === 'milestone' ? dFull(toDay(it.start)) : dFull(toDay(it.start)) + ' – ' + dFull(toDay(it.end))}${pushed ? ' · sucesoras ajustadas' : ''}`);
 }
@@ -1081,8 +1263,9 @@ function onItemsChange(e) {
       return changed();
     case 'start': {
       if (!isISO(el.value)) { el.value = it.start; return; }
-      const dur = toDay(it.end) - toDay(it.start);
-      it.start = el.value; it.end = it.type === 'milestone' ? el.value : fromDay(toDay(el.value) + dur);
+      const old = toDay(it.start), cal = calOf(S.p);
+      if (shiftIncomingLags(S.p, it, old, toDay(el.value))) toast('Modo automático: se ajustó el desfase de sus predecesoras.');
+      placeAt(cal, it, toDay(el.value));
       return changed();
     }
     case 'end':
@@ -1199,6 +1382,11 @@ function addLane() {
 
 function onStyleChange(e) {
   const el = e.target; const k = el.dataset.s; if (!k) return;
+  if (k === 'scheduleMode' && el.value === 'auto' && S.p.settings.scheduleMode !== 'auto' && S.p.links.length) {
+    if (confirm('Modo automático: cada sucesora quedará pegada a sus predecesoras.\n\n'
+      + 'Aceptar = conservar las fechas actuales (la holgura se convierte en desfase).\n'
+      + 'Cancelar = mover cada sucesora junto a su predecesora.')) absorbSlack(S.p);
+  }
   S.p.settings[k] = el.type === 'checkbox' ? el.checked : el.value;
   changed({ panel: k === 'theme' });
 }
@@ -1313,6 +1501,7 @@ async function importCSV(file) {
       S.p.links.push({ id: uid(), from, to, type: t.type, lag: t.lag }); linksAdded++;
     }
   }
+  if (linksAdded && S.p.settings.scheduleMode === 'auto') absorbSlack(S.p); // respetar las fechas del archivo
   S.tab = 'items'; changed();
   toast(`Importados ${added} elemento(s)` + (linksAdded ? ` y ${linksAdded} dependencia(s)` : '') + (skipped ? ` · ${skipped} fila(s) sin fecha válida omitidas` : '') + (linkErrors ? ` · ${linkErrors} predecesora(s) no válidas` : ''));
 }
@@ -1364,6 +1553,7 @@ function bindUI() {
   enableRowDnD(ti, 'data-id', () => S.p.items);
   const tl = $('#tab-lanes'); enableRowDnD(tl, 'data-lane', () => S.p.lanes); tl.addEventListener('input', onLanesInput); tl.addEventListener('change', onLanesChange); tl.addEventListener('click', onLanesClick);
   $('#tab-style').addEventListener('change', onStyleChange);
+  const tc = $('#tab-calendar'); tc.addEventListener('change', onCalendarChange); tc.addEventListener('click', onCalendarClick);
 
   $('#chart').addEventListener('pointerdown', onChartDown);
   $('#chart').addEventListener('dblclick', e => {

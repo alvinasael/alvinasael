@@ -40,10 +40,20 @@ Corre completamente en el navegador, sin servidor ni instalación, y guarda cada
     Varias predecesoras se separan con comas: `3, 5CC+2d`.
   - En el diagrama: selecciona una tarea y arrastra el círculo ○ que aparece a su derecha hasta la tarea sucesora.
   - Clic sobre una flecha para seleccionarla y **Supr** para borrarla.
-  - **Mover sucesoras automáticamente** (en Estilo, activado por defecto): al mover una tarea, sus sucesoras se
-    desplazan en cadena para respetar las dependencias. Si lo desactivas, las dependencias que no se cumplen se
-    marcan con una flecha roja discontinua.
   - Las dependencias que formarían un ciclo se rechazan.
+  - **Programación con dependencias** (en Estilo):
+    - **Automática** (por defecto): cada sucesora queda pegada a sus predecesoras y se adelanta o atrasa con ellas,
+      como "lo antes posible" en MS Project. Si mueves a mano una sucesora, la app no la devuelve a su sitio: ajusta el
+      desfase de su dependencia (lo verás en la columna Predecesoras, por ejemplo `10FC+3d`).
+    - **Empujar sucesoras**: solo mueve hacia adelante las sucesoras que dejan de cumplir una dependencia.
+    - **Manual**: no mueve nada. Las dependencias que no se cumplen se marcan con una flecha roja discontinua.
+    - Al cambiar a Automática, la app pregunta si conservar las fechas actuales (la holgura pasa a desfase).
+- **Calendario laboral** (pestaña Calendario):
+  - Días laborables configurables (lunes a viernes por defecto) y lista de feriados.
+  - La duración de las tareas y los desfases (`+2d`) se cuentan en días laborables. Una tarea reprogramada empieza
+    en un día laborable y conserva su duración laboral (cruzar un fin de semana o un feriado la alarga en el calendario).
+  - Agregar un feriado o cambiar los días laborables conserva la duración laboral de cada tarea.
+  - Opción para sombrear en el diagrama los fines de semana y feriados.
 - **Reordenar filas** de tareas y carriles arrastrando el asa ⠿.
 - **Temas** (Océano, Corporativo, Atardecer, Bosque, Oscuro), tipografía, forma de las barras, línea de **Hoy**.
 - **Deshacer / Rehacer** (Ctrl+Z / Ctrl+Y). **Supr** borra el elemento seleccionado.
@@ -61,7 +71,7 @@ Corre completamente en el navegador, sin servidor ni instalación, y guarda cada
   "version": 1,
   "title": "Lanzamiento de plataforma",
   "subtitle": "Plan maestro",
-  "settings": { "theme": "oceano", "scale": "auto", "layout": "gantt", "showToday": true },
+  "settings": { "theme": "oceano", "scale": "auto", "layout": "gantt", "scheduleMode": "auto", "useWorkdays": true, "workdays": [1, 2, 3, 4, 5], "holidays": [] },
   "lanes": [ { "id": "a1", "name": "Diseño", "color": null } ],
   "items": [
     { "id": "t1", "type": "task", "name": "Prototipos", "start": "2027-01-04", "end": "2027-02-12", "lane": "a1", "progress": 30, "color": null },
@@ -74,7 +84,10 @@ Corre completamente en el navegador, sin servidor ni instalación, y guarda cada
 ```
 
 En `links`, `type` es `FS` (fin a comienzo), `SS` (comienzo a comienzo), `FF` (fin a fin) o `SF` (comienzo a fin), y
-`lag` son los días de desfase (calendario, no laborables).
+`lag` son los días laborables de desfase (o días naturales si el calendario laboral está desactivado).
+
+En `settings`: `scheduleMode` (`auto`, `push` u `off`), `useWorkdays`, `workdays` (0 = domingo … 6 = sábado) y
+`holidays` (`[{ "date": "2027-01-06", "name": "Día de Reyes" }]`).
 
 ## Arquitectura del diagrama
 

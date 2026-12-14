@@ -170,3 +170,12 @@ table.grid { border-collapse: collapse; width: 100%; min-width: 900px; }
   box-shadow: 0 10px 30px rgba(0, 0, 0, .25); max-width: 80vw;
 }
 .toast.err { background: var(--danger); }
+
+/* ---------- Calendario ---------- */
+.cal-form { display: grid; grid-template-columns: minmax(280px, 420px) minmax(420px, 640px); gap: 28px; align-items: start; }
+.cal-form h4 { margin: 14px 0 8px; font-size: 12.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; display: flex; align-items: center; gap: 10px; }
+.cal-form section > h4:first-child { margin-top: 2px; }
+.cal-form .hint { color: var(--muted); font-size: 12.5px; line-height: 1.5; margin: 6px 0 4px; }
+.cal-form label.check { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.cal-form label.strong { font-weight: 600; }
+.wd-list { display: grid; grid-template-columns: repeat(2, minmax(120px, 1fr)); gap: 0 12px; margin-bottom: 8px; }
