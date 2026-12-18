@@ -2426,7 +2426,7 @@ function persist(){try{localStorage.parrandaFav=JSON.stringify(saved);localStora
 const normalize=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
 const heart=i=>`<button aria-label="Favorita · ${songs[i][0]}" aria-pressed="${saved.includes(i)}" data-i="${i}">${icon('heart')}</button>`
 const specialNumbers=new Set([5,9,13])
-const specialMark='<span class="specialMark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1l3.4 7.2 7.9 1.1-5.7 5.5 1.4 7.9-7-3.8-7 3.8 1.4-7.9L.7 9.3l7.9-1.1Z"/></svg>Especial</span>'
+const specialMark='<span class="specialMark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1l3.4 7.2 7.9 1.1-5.7 5.5 1.4 7.9-7-3.8-7 3.8 1.4-7.9L.7 9.3l7.9-1.1Z"/></svg></span>'
 function render(){
  const q=normalize($('#search').value)
  let items=songs.map(([name,words],i)=>only&&!saved.includes(i)||!normalize(name+' '+words+(i===7?' '+verses.map(v=>v[0]).join(' '):'')).includes(q)?'':`<div class="row${specialNumbers.has(i+1)?' special':''}"><a href="#${i+1}">${tile(i)}<span><small>${String(i+1).padStart(2,'0')}${specialNumbers.has(i+1)?specialMark:''}</small>${name}</span></a>${heart(i)}${icon('next')}</div>`).filter(Boolean)
