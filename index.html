@@ -15,16 +15,36 @@ em{display:inline-block;background:#f2e9d9;font-size:15px;letter-spacing:0;borde
 .row>svg{cursor:pointer}.line{margin-top:14px}.line button{background:#fffefa}
 strong{color:#c52436}#lyrics{padding-bottom:18vh}nav a{padding:0}.bar{padding-bottom:max(8px,env(safe-area-inset-bottom))}
 @media(max-width:600px){.tools{margin-top:4px;padding:5px;margin-inline:-4px;gap:6px}.row small{display:block;font-size:12px}.tools input{font-size:16px}#actions button:first-child{padding-inline:15px}.row a{line-height:1.22}nav{gap:1px}.bar a{padding:0 6px}article h2{font-size:27px}}
+
+#choose select{width:100%;background:#fffefa;border:1px solid #dfd6c6;color:inherit;font:700 16px Nunito;padding:12px;border-radius:14px;margin:10px 0}
+#choose .line{margin:0;gap:8px}#choose .line button{flex:1;font-size:16px}
+#choose .line .primary{background:#c72437;color:white}
+#count{font-size:14px;color:#52647a}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:12px}
+.card{position:relative;border:1px solid #eadbc6;background:#fffefa;border-radius:18px;box-shadow:0 3px #37230506}
+.card a{display:block;padding:17px;width:100%;height:100%;font-weight:700;font-size:18px;line-height:1.42}
+.card b{display:block;color:#b51d34;font-weight:1000;font-size:16px;margin-bottom:10px}
+.card span{white-space:pre-line}.card button{position:absolute;right:5px;top:5px}
+.bh{color:#75859b}.bh[aria-pressed=true]{color:#c72437}
+#cards h3{font-size:22px;letter-spacing:-.5px;margin:22px 0 12px}
+.readBomb #title{text-align:center;font-family:Fiesta;font-weight:400;color:#bc2335;margin-top:9vh}
+.readBomb #lyrics{text-align:center;line-height:1.5}
+details{margin-top:34px;font-size:15px;color:#52647a}summary{cursor:pointer}details a{display:flex;text-decoration:underline;margin-top:8px}
 </style>
 <header><svg id="sky" aria-hidden="true"></svg><div><b>CANCIONERO</b><h1>¡Parranda!</h1><small>CAGUAS · NAVIDAD 2026</small></div></header>
 <main><div class="tools">
 <label><input id="search" type="search" placeholder="Buscar por título o letra…" aria-label="Buscar canciones"></label><section id="actions"></section></div>
 <div class="line"><h2 id="heading"></h2><button id="fav">Favoritas</button></div>
 <div id="list"></div><p id="note"></p></main>
-<article hidden><nav></nav><h2 id="title"></h2><div id="lyrics"></div><div id="sheet"></div><div class="bar"></div></article>
+<article hidden><nav></nav><h2 id="title"></h2><section id="choose" hidden>
+<label><input id="filter" type="search" placeholder="Buscar por número o frase…" aria-label="Buscar bombas"></label>
+<select id="topic" aria-label="Tema"></select>
+<div class="line"><button id="liked">Favoritas</button><button id="random" class="primary">Al azar</button></div>
+<p id="count" aria-live="polite"></p><div id="cards"></div></section><div id="lyrics"></div><div id="sheet"></div><div class="bar"></div></article>
 <dialog><form method="dialog"><button aria-label="Cerrar">✕</button></form><section></section></dialog>
 
-<script id="data" type="application/json">[["Venimos desde Borinquen", "//Venimos desde Borinquen\ncon los hermanos que me encontré//\n\n// A traerte un matutino\nLo le lo lai lo le lo le //\n\n//Canta mi hermano, cántale al Señor\ncántale una alabanza\npero que salga de corazón//"], ["Traigo esta trulla", "//Traigo esta trulla para que te levante\nTraigo esta trulla para que te levante\nEsta trulla está caliente\nesta trulla está que arde//\n\nEstas navidades no cantaré el fuá\nEstas navidades no cantaré el fuá\nCantaré el nuevo ritmo,\nel nuevo ritmo del ña\n\n//(Y dice) Uno, dos, tres,\ncuando abra la puerta ña//"], ["Medley Navideño", "//Que bueno llegó la navidad//\nTrayendo paz y alegría,\n//Cristo es la navidad\ny el que tiene a Cristo\nTiene alegria//\n\n//Cantemos, cantemos,\ncon júbilo y alegría.\ncantemos, cantemos\nporque ha nacido el Mesías//\n\n//Que bonito es cantar\nal Señor en la navidad//\n//Oh hermano vamos a cantarle,\nQue bonito es cantar\nal Señor en la navidad//\n\nFelicidades amado hermano\nen Navidades y en Nuevo año\n//y la bendición que tanto anhela tu corazón,\nen su voluntad, Dios te la conceda//"], ["Alegre Vengo", "Coro\n\nAlegre vengo de la montaña\nde mi cabaña que alegre está\n//y a mis amigos les traigo flores\nde las mejores de mi rosal.//\n-\nYa siento el alma inquieta de gozo\ny de alborozo puro y sin par\npor la jornada más borinqueña\ny más risueña, la Navidad.\n\nCoro\n\nCantemos todos con alborozo,\nllenos de gozo, llenos de amor,\ny conservemos en el presente\nsiempre latente la tradición.\n\nCoro\n\nCuanto me alegro de haber nacido\nen este nido en este edén\nporque estas fiestas que adoro tanto\nson el encanto de Borinquén.\n\nCoro\n\nCon tamboriles, güiro y maracas\nla serenata alegre está,\ndeseo a todos por despedida\naños de vida y prosperidad."], ["Amanecer Borincano", "Soy la luz de la mañana\nque alumbra nuevos caminos\nque va inundando los montes\nlos senderos campesinos\n\nSoy el fruto del futuro\nla semilla del mañana\nsembrada en estiércol puro\nde mi tierra borincana\n\nSoy un pez creador de sueños\nvoy buscando un mar de espumas\nde caracolas y arenas\nde sirenas y de lunas\n\nDe estrellas y de horizontes\nse compone mi fortuna\nsoy gaviota navegante\ny astronauta de la bruma\n\nSoy del pan la levadura\nque alimenta la esperanza\ndel hombre puertorriqueño\ndel despertar de mi patria\n\nTraigo sangre borinqueña\nsoy hijo de las palmeras\nde los campos y los ríos\ny del cantar del coquí\n\nDe valles y cafetales\nde caña, azúcar y piña\nde guayaba y mapostiales\nde tembleque y de maví\n\nTraigo sangre borinqueña\nsoy hijo de las palmeras\nde los campos y los ríos\ny del cantar del coquí (2)\n---\nSoy del pan la levadura\nque alimenta la esperanza\ndel hombre puertorriqueño\ndel despertar de mi patria\n\nTraigo sangre borinqueña ...\nTraigo sangre borinqueña ...\n(Le, Lo, Lay)"], ["Yo tenía una Luz", "Coro\n\n//Yo tenía una luz\nque a mí me alumbraba//\n//y venía la brisa y fuá . . .\ny me la apagaba//\n-\n//Como algo invisible,\nvenía y la apagaba//\nyo tenía una luz,\nque a mí me alumbraba\ny venía a la brisa y fua . . .\ny me la apagaba\n\nCoro\n\n//Cerraba los ojos,\ny a Dios suplicaba//\nyo tenía una luz\nque a mí me alumbraba\ny venía la brisa y fua . . .\ny me la apagaba\n\nCoro"], ["El cardenalito", "Estando en la Cruz nuestro Redentor\nA sacarle espinas llegó un pajarito\nManchó su plumaje con sangre de Cristo\ny por eso es rojo, y por eso es rojo,\nel Cardenalito.\n\nSi el Niño está triste se contentará;\nSi el Niño llora se consolará\nLa Virgen lo arrulla con su dulce manto\nY un cardenalito le brinda su canto.\n\nCoro\n\nEl cardenalito cruzó el ancho mar.\nCruzando fronteras llegó hasta Belén.\nY le dijo al Niño que aquí en Puerto Rico\nToditos los niños lo adoran también.\n\nCoro\n\nCantaba en su jaula triste un cardenal\nCuando el preso canta es por no llorar\nLuego un muchachito las puertas le abrió,\nY a la libertad contenta voló."], ["La bomba", ""], ["Son Borinqueño", "Coro\n\n//Canta mi pueblo, canta mi gente,\ncanta en Enero, canta en Diciembre,\ncanta mi pueblo, canta mi gente, son\nBorinqueño//\n--\nSuenan tamboriles y bongo, suenan\nlas maracas y el tambor\nYa va a empezar la fiesta, bregando\ncon la trompeta y María la pandereta\nNos ponemos a bailar bomba, cuando\nNano toca conga\n\nCoro\n\n(Interludio)\n\n//Si yo no hubiera nacido\nen la tierra en que naci\nCompai Cholo se lo juro,\nyo hubiera nacido aqui //\n\nCoro\n\nOye, que la fiesta ya empezó,\nunos invitados y otros no\nOye esa algarabía, esa gente no se\ncansa y David pidió una danza\nUna señora un danzón,\ny esa nena guaguancó\n\nCoro\n\n¡Son Borinqueño!...\n¡Son Borinqueño!...\n¡Son Borinqueño!...\n¡Son Borinqueño!..."], ["Aguinaldo Puertorriqueño", "Coro\n\nDesde Puerto Rico, yo vengo caminando\nTraigo un lechoncito al Niño Rey del Mundo.\nY también le traigo de todo borincano\nEl mejor cariño y grande devoción.\n--\n// Esta noche es noche buena\nNoche de cuatro y guitarra\nQue ha nacido de María\nJesús el Dios que viene a redimirnos //\n\nCoro\n\n//Anoche bajo del cielo\nUn Niño tierno y hermoso\nTiene por nombre Manuel\nO sea el Dios que viene a salvarnos//\n\nCoro"], ["Casitas de la Montaña", "Casitas de la montaña,\naltares de Navidad\nCaminito que se baña con\nperfumes de humedad.\nSe alegran los corazones,\nbullicio en la ciudad,\ny vuelven las ilusiones\nde la Santa Navidad\n\nCoro\n\n//Navidad, Navidad\npara todos la felicidad,\nA cantar, a cantar\nesta noche de amor y de paz//\n\nLucero de la esperanza,\nque lindo tu resplandor!\nQue alumbras la noche santa\nde Jesús el Redentor\nCampanas sonad, campanas\nHermanos, cantad, cantad,\nHosanna Señor, Hosanna,\nQue linda es la Navidad!\n\nCoro"], ["Feliz Navidad", "//Feliz Navidad, Feliz Navidad,\nFeliz Navidad\nprospero año y felicidad//\n\nI wanna wish you a merry christmas,\nI wanna wish you a merry christmas,\nI wanna wish you a merry christmas\nfrom the bottom of my heart"], ["Yo soy como el Coquí", "Coro\n\n//Tienes que preservar\nuna tradición\nporque si no el coquí\nno cantará//\n\nYo soy como el coquí\nque me amanezco cantando\nYo soy como el coquí\nque en la noche va alegrando\nYo soy como el coquí\nque en Borinquén he vivido\nYo soy como el coquí\nque soy nativo de aquí, coquí\n\nY por eso vengo aquí\na cantarte con amor\nporque es nuestro deber\npreservar la tradición\nEsta no se está olvidando\nla llevo en el corazón\ny por eso es que el coquí\nentonará su canción\n//y el coquí si cantará\ny entonará su canción//\n\n//le lo le lo le lo lai........// x2\n\nCoro\n\nYo quiero escuchar la bomba\ntambién la danza y la plena\nTodo lo que se azemeje\na mi tierra Boriqueña\ny aunque a otros imitemos\ny hasta decimos\"all right\"\nHay que sentirse orgulloso\nde cantar un le lo lai.\n\n//le lo le lo le lo lai........// x2\n\nCoro"], ["Vámonos", "Coro\n\n//Vámonos, Vámonos\nVámonos que la parranda se\nacabó//\n\n//Que no, que no, que no\nQue no me da la gana\nQue no me voy de aquí\nhasta por la mañana//"]]</script>
+<script id="bombData" type="application/json">{"groups": ["Ayer pasé por tu casa", "De amores y ocurrencias", "¡Llegó la trulla!", "Entre pasteles y panderos", "Del arbolito a los Reyes"], "verses": [["Ayer pasé por tu casa,\ny me tiraste una flor.\nLa próxima vez,\nsin el tiesto, por favor.", "A·B"], ["Ayer pasé por tu casa,\ny me tiraste con un ladrillo,\nSeguí pasando,\nhasta que construí un castillo.", "A"], ["Ayer pasé por tu casa,\nme tiraste con una chancleta,\nme la comí creyendo\nque era una chuleta.", "B"], ["Ayer pasé por tu casa,\ny me tiraste con una grabadora,\ny yo me quedé, y yo me quedé,\ny yo me quedé.", "B"], ["Ayer pasé por tu casa,\nme tiraste con un microonda\ny yo me monté creyendo\nque era una Honda.", "C"], ["Ayer pasé por tu casa,\nme tiraste con un limón,\nel zumo me cayó en los ojos\ny el golpe en el corazón.", "C"], ["Ayer pasé por tu casa,\ny un mosquito me picó,\nqué suerte tengo yo,\nque el ZIKA no me dio.", "D"], ["Qué culpa tiene el tomate,\nde nacer en una mata,\ny que venga un sinvergüenza,\ny lo meta en una lata.", "A"], ["Es tanto lo que te quiero,\nque por ti me tiro al río,\npero tírate tú primero,\ny me dices si está frío.", "A"], ["Por ahí viene un carrito,\ntocando mucha bocina,\nesa será ___________,\nque se quedó sin gasolina.", "A"], ["Dicen que los besos enferman,\neso a mí me lo contaron…\nPero sígueme besando,\nque a mí ya me vacunaron.", "C·D·G"], ["Cuando supe la noticia\nde que ya no me querías,\nhasta la perra de mi casa\nme miraba y se reía.", "C·G"], ["Dicen que tu padre es juez\nque encarcela a los ladrones,\ndebía encarcelarte a ti\npor robar los corazones.", "C·D·G"], ["Muñequito de mi alma,\ndueño de mi corazón,\ncada vez que te veo,\nse me sube la presión.", "E"], ["Quisiera ser un mosquito,\npara entrar en tu mosquitero,\ny decirte en el oído,\nlo mucho que yo te quiero.", "E"], ["Cuando vayas a la playa,\nno te sientes en la arena,\nporque te pueden confundir,\ncon una bella sirena.", "A"], ["De Puerto Rico a Nueva York,\nestán construyendo un túnel,\npara pasarme con _______,\nsábado, domingo y lunes.", "A"], ["Un selfie de la familia,\npa mi insta yo quería,\npero mi suegro me dijo:\n“¡Deja ya la charrería!”", "F"], ["Ese suegro que me gasto,\ncon la suegra es un santo.\nLa tiene cogía conmigo,\nporque a su hija le encanto.", "F"], ["Una vieja se sentó,\nencima de un hormiguero,\ny del salto que dio\nsalió bailando bolero.", "D"], ["Bomba pide el tocador,\nbomba yo no sé ninguna,\nque sigan el seis chorreao\nhasta que yo me aprenda una.", "C"], ["Asómate a la vergüenza,\ncara de poca ventana,\ny dame un vaso de sed\nque me estoy muriendo de agua.", "C"], ["Puerto Rico es mi patria\ny la amo de corazón,\npero si yo fuera un cerdito,\n¡me mudaría pa’ Japón!", "C"], ["Llegamos todos callados\npa' no alertar al vecino;\ngritó el que trajo el güiro:\n«¿Es aquí o es otro camino?»", "C"], ["Salió en bata mi vecina\ndiciendo: «Ya me acosté»;\nagarró dos cucharones\ny nos dirigió de pie.", "C"], ["«Una nada más», nos dijo\ndesde el borde del portón;\nva por su quinto aguinaldo\nsin soltar el cucharón.", "C"], ["Me aprendí los aguinaldos\npracticando en el pasillo;\nllegué y solo me acordaba\ndel bendito estribillo.", "C"], ["El que dirige la ronda\ngritó: «¡Vamos a cambiar!»;\ntodos cambiamos de tono\ny él quería caminar.", "C"], ["Le pusieron cascabeles\nal perrito del vecino;\ntoca más que los panderos\ncuando le enseñan tocino.", "C"], ["Planeamos una sorpresa\nescondidos en la esquina;\nla dueña salió a buscarnos:\n«Los espero en la cocina».", "C"], ["Desde Caguas yo he venido\ncon mi cuatro y mi güiro,\nsi me ofrecen un pastel\nhasta otro verso les tiro.", "C"], ["Un saludo pa' los grandes,\notro saludo al más chiquito,\ny si queda algún pastel\nun saludo más bonito.", "C"], ["Ayer fui por un pastel\ny escogí el más grandecito,\ncuando abrí la hoja completa\nera masa con un gandulito.", "C"], ["Mi abuela guarda pasteles\ncomo si fueran inversión,\nsi preguntas cuántos quedan\nte pide identificación.", "C"], ["Mi primo compró un pandero\ny juró que sabe tocar,\ndespués de cuatro canciones\nel pandero pidió descansar.", "C"], ["Mi tía dijo 'sin azúcar'\ny sacó un postre especial,\nle echó leche condensada\ny dijo 'eso es natural'.", "C"], ["Traje un plato desechable\nporque vine a picotear,\nse dobló con el pernil\ny ahora tengo que trapear.", "C"], ["Dijeron 'una fotito'\nantes de empezar a cenar,\nllevamos quince minutos\ny el lechón se va a enfriar.", "C"], ["Un pastel bien amarrado\nes un regalo celestial,\nhasta que buscas la tijera\ny nadie sabe dónde está.", "C"], ["Le di un mordisco al cuerito\nmientras tocaba el tambor;\nel güiro perdió su turno:\n¡mi mordisco sonó mejor!", "C"], ["Si Santa no me trae,\nun regalito bonito,\nque regrese al Polo Norte,\npor el mismo caminito.", "D"], ["Sacamos las lucecitas\nde un paquete bien amarrao;\nya pasaron dos aguinaldos\ny el nudo sigue apretao.", "C"], ["Mi primo se puso el traje\nde Santa con mucho celo;\na mitad de los regalos\npidió un regalo: «¡Más hielo!»", "C"], ["Santa se sentó a cenar\ncon su barba bien cuidada;\nal terminar los pasteles,\nla tenía adobada.", "C"], ["Quise envolver un regalo\ncon papel de color rosa;\nterminé con medio brazo\npreso en cinta pegajosa.", "C"], ["Le regalaron un carro\ncon control y bocinita;\nlo dejó bien estacionado\ny jugó con la cajita.", "C"], ["Cogí yerba pa' los Reyes\ncon mi prima de ayudante;\nmi papá señaló el patio:\n«Todavía queda bastante».", "C"], ["La cajita de los Reyes\nquedó cerca de mi cama;\npuse un cartel: «Los camellos\nlimpian lo que se derrama».", "C"], ["A los Reyes les dejé\nmi libreta en el portal;\nsi resolvieron mi lista,\n¡que me hagan el examen final!", "C"], ["Montamos el nacimiento\ncon ovejitas y un pastor;\nel nene puso un dinosaurio:\n«¡Este cuida al Niño mejor!»", "C"]], "sources": {"A": ["Puerto Rico is Music! · Letras de Bombas Graciosas", "https://puertoricoismusic.org/letras-de-bombas-graciosas"], "B": ["Damaris Pérez-Pizarro · El Pueblo Latino, 18 de diciembre de 2017", "https://www.masslive.com/elpueblolatino/2017/12/las_bombas_navideas_se_ensean.html"], "C": ["Derek Diaz Correa · Parranda Boricua, sección «¡Bomba!»", "https://www.parrandaboricua.com/bombas"], "D": ["BOMBAS PR · Letras de Bombas Puertorriqueñas, en Scribd", "https://es.scribd.com/document/940203145/Bombas-PR"], "E": ["Puerto Rico is Music! · Letras de Bombas Románticas", "https://puertoricoismusic.org/bombas-romanticas"], "F": ["Puerto Rico is Music! · Bombas del suegro en el crucero", "https://puertoricoismusic.org/bombas-del-suegro"], "G": ["Bombas Puertorriqueñas Graciosas y Románticas, en Scribd", "https://es.scribd.com/document/151881171"]}}</script>
+<script id="data" type="application/json">[["Venimos desde Borinquen", "//Venimos desde Borinquen\ncon los hermanos que me encontré//\n\n// A traerte un matutino\nLo le lo lai lo le lo le //\n\n//Canta mi hermano, cántale al Señor\ncántale una alabanza\npero que salga de corazón//"], ["Traigo esta trulla", "//Traigo esta trulla para que te levante\nTraigo esta trulla para que te levante\nEsta trulla está caliente\nesta trulla está que arde//\n\nEstas navidades no cantaré el fuá\nEstas navidades no cantaré el fuá\nCantaré el nuevo ritmo,\nel nuevo ritmo del ña\n\n//(Y dice) Uno, dos, tres,\ncuando abra la puerta ña//"], ["Medley Navideño", "//Que bueno llegó la navidad//\nTrayendo paz y alegría,\n//Cristo es la navidad\ny el que tiene a Cristo\nTiene alegria//\n\n//Cantemos, cantemos,\ncon júbilo y alegría.\ncantemos, cantemos\nporque ha nacido el Mesías//\n\n//Que bonito es cantar\nal Señor en la navidad//\n//Oh hermano vamos a cantarle,\nQue bonito es cantar\nal Señor en la navidad//\n\nFelicidades amado hermano\nen Navidades y en Nuevo año\n//y la bendición que tanto anhela tu corazón,\nen su voluntad, Dios te la conceda//"], ["Alegre Vengo", "Coro\n\nAlegre vengo de la montaña\nde mi cabaña que alegre está\n//y a mis amigos les traigo flores\nde las mejores de mi rosal.//\n-\nYa siento el alma inquieta de gozo\ny de alborozo puro y sin par\npor la jornada más borinqueña\ny más risueña, la Navidad.\n\nCoro\n\nCantemos todos con alborozo,\nllenos de gozo, llenos de amor,\ny conservemos en el presente\nsiempre latente la tradición.\n\nCoro\n\nCuanto me alegro de haber nacido\nen este nido en este edén\nporque estas fiestas que adoro tanto\nson el encanto de Borinquén.\n\nCoro\n\nCon tamboriles, güiro y maracas\nla serenata alegre está,\ndeseo a todos por despedida\naños de vida y prosperidad."], ["Amanecer Borincano", "Soy la luz de la mañana\nque alumbra nuevos caminos\nque va inundando los montes\nlos senderos campesinos\n\nSoy el fruto del futuro\nla semilla del mañana\nsembrada en estiércol puro\nde mi tierra borincana\n\nSoy un pez creador de sueños\nvoy buscando un mar de espumas\nde caracolas y arenas\nde sirenas y de lunas\n\nDe estrellas y de horizontes\nse compone mi fortuna\nsoy gaviota navegante\ny astronauta de la bruma\n\nSoy del pan la levadura\nque alimenta la esperanza\ndel hombre puertorriqueño\ndel despertar de mi patria\n\nTraigo sangre borinqueña\nsoy hijo de las palmeras\nde los campos y los ríos\ny del cantar del coquí\n\nDe valles y cafetales\nde caña, azúcar y piña\nde guayaba y mapostiales\nde tembleque y de maví\n\nTraigo sangre borinqueña\nsoy hijo de las palmeras\nde los campos y los ríos\ny del cantar del coquí (2)\n---\nSoy del pan la levadura\nque alimenta la esperanza\ndel hombre puertorriqueño\ndel despertar de mi patria\n\nTraigo sangre borinqueña ...\nTraigo sangre borinqueña ...\n(Le, Lo, Lay)"], ["Yo tenía una Luz", "Coro\n\n//Yo tenía una luz\nque a mí me alumbraba//\n//y venía la brisa y fuá . . .\ny me la apagaba//\n-\n//Como algo invisible,\nvenía y la apagaba//\nyo tenía una luz,\nque a mí me alumbraba\ny venía a la brisa y fua . . .\ny me la apagaba\n\nCoro\n\n//Cerraba los ojos,\ny a Dios suplicaba//\nyo tenía una luz\nque a mí me alumbraba\ny venía la brisa y fua . . .\ny me la apagaba\n\nCoro"], ["El cardenalito", "Estando en la Cruz nuestro Redentor\nA sacarle espinas llegó un pajarito\nManchó su plumaje con sangre de Cristo\ny por eso es rojo, y por eso es rojo,\nel Cardenalito.\n\nSi el Niño está triste se contentará;\nSi el Niño llora se consolará\nLa Virgen lo arrulla con su dulce manto\nY un cardenalito le brinda su canto.\n\nCoro\n\nEl cardenalito cruzó el ancho mar.\nCruzando fronteras llegó hasta Belén.\nY le dijo al Niño que aquí en Puerto Rico\nToditos los niños lo adoran también.\n\nCoro\n\nCantaba en su jaula triste un cardenal\nCuando el preso canta es por no llorar\nLuego un muchachito las puertas le abrió,\nY a la libertad contenta voló."], ["Las bombas · 50", ""], ["Son Borinqueño", "Coro\n\n//Canta mi pueblo, canta mi gente,\ncanta en Enero, canta en Diciembre,\ncanta mi pueblo, canta mi gente, son\nBorinqueño//\n--\nSuenan tamboriles y bongo, suenan\nlas maracas y el tambor\nYa va a empezar la fiesta, bregando\ncon la trompeta y María la pandereta\nNos ponemos a bailar bomba, cuando\nNano toca conga\n\nCoro\n\n(Interludio)\n\n//Si yo no hubiera nacido\nen la tierra en que naci\nCompai Cholo se lo juro,\nyo hubiera nacido aqui //\n\nCoro\n\nOye, que la fiesta ya empezó,\nunos invitados y otros no\nOye esa algarabía, esa gente no se\ncansa y David pidió una danza\nUna señora un danzón,\ny esa nena guaguancó\n\nCoro\n\n¡Son Borinqueño!...\n¡Son Borinqueño!...\n¡Son Borinqueño!...\n¡Son Borinqueño!..."], ["Aguinaldo Puertorriqueño", "Coro\n\nDesde Puerto Rico, yo vengo caminando\nTraigo un lechoncito al Niño Rey del Mundo.\nY también le traigo de todo borincano\nEl mejor cariño y grande devoción.\n--\n// Esta noche es noche buena\nNoche de cuatro y guitarra\nQue ha nacido de María\nJesús el Dios que viene a redimirnos //\n\nCoro\n\n//Anoche bajo del cielo\nUn Niño tierno y hermoso\nTiene por nombre Manuel\nO sea el Dios que viene a salvarnos//\n\nCoro"], ["Casitas de la Montaña", "Casitas de la montaña,\naltares de Navidad\nCaminito que se baña con\nperfumes de humedad.\nSe alegran los corazones,\nbullicio en la ciudad,\ny vuelven las ilusiones\nde la Santa Navidad\n\nCoro\n\n//Navidad, Navidad\npara todos la felicidad,\nA cantar, a cantar\nesta noche de amor y de paz//\n\nLucero de la esperanza,\nque lindo tu resplandor!\nQue alumbras la noche santa\nde Jesús el Redentor\nCampanas sonad, campanas\nHermanos, cantad, cantad,\nHosanna Señor, Hosanna,\nQue linda es la Navidad!\n\nCoro"], ["Feliz Navidad", "//Feliz Navidad, Feliz Navidad,\nFeliz Navidad\nprospero año y felicidad//\n\nI wanna wish you a merry christmas,\nI wanna wish you a merry christmas,\nI wanna wish you a merry christmas\nfrom the bottom of my heart"], ["Yo soy como el Coquí", "Coro\n\n//Tienes que preservar\nuna tradición\nporque si no el coquí\nno cantará//\n\nYo soy como el coquí\nque me amanezco cantando\nYo soy como el coquí\nque en la noche va alegrando\nYo soy como el coquí\nque en Borinquén he vivido\nYo soy como el coquí\nque soy nativo de aquí, coquí\n\nY por eso vengo aquí\na cantarte con amor\nporque es nuestro deber\npreservar la tradición\nEsta no se está olvidando\nla llevo en el corazón\ny por eso es que el coquí\nentonará su canción\n//y el coquí si cantará\ny entonará su canción//\n\n//le lo le lo le lo lai........// x2\n\nCoro\n\nYo quiero escuchar la bomba\ntambién la danza y la plena\nTodo lo que se azemeje\na mi tierra Boriqueña\ny aunque a otros imitemos\ny hasta decimos\"all right\"\nHay que sentirse orgulloso\nde cantar un le lo lai.\n\n//le lo le lo le lo lai........// x2\n\nCoro"], ["Vámonos", "Coro\n\n//Vámonos, Vámonos\nVámonos que la parranda se\nacabó//\n\n//Que no, que no, que no\nQue no me da la gana\nQue no me voy de aquí\nhasta por la mañana//"]]</script>
 <script>
 function scene(){
 let seed=132,rand=()=> (seed=seed*16807%2147483647)/2147483647
@@ -2391,7 +2411,7 @@ const normalize=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase
 const heart=i=>`<button aria-label="Favorita · ${songs[i][0]}" aria-pressed="${saved.includes(i)}" data-i="${i}">${icon('heart')}</button>`
 function render(){
  const q=normalize($('#search').value)
- let items=songs.map(([name,words],i)=>only&&!saved.includes(i)||!normalize(name+' '+words).includes(q)?'':`<div class="row"><a href="#${i+1}">${tile(i)}<span><small>${String(i+1).padStart(2,'0')}</small>${name}</span></a>${heart(i)}${icon('next')}</div>`).filter(Boolean)
+ let items=songs.map(([name,words],i)=>only&&!saved.includes(i)||!normalize(name+' '+words+(i===7?' '+verses.map(v=>v[0]).join(' '):'')).includes(q)?'':`<div class="row"><a href="#${i+1}">${tile(i)}<span><small>${String(i+1).padStart(2,'0')}</small>${name}</span></a>${heart(i)}${icon('next')}</div>`).filter(Boolean)
  $('#list').innerHTML=items.join('')||'<p>'+(q?'No encontramos esa frase. Prueba con otra palabra.':'Toca el corazón junto a una canción para guardarla aquí.')+'</p>'
  $('#heading').innerHTML=(q?'Resultados':only?'Favoritas':'Repertorio')+' <em>'+items.length+'</em>'
  $('#fav').setAttribute('aria-pressed',only)
@@ -2403,7 +2423,7 @@ $('#search').oninput=render
 $('#actions').innerHTML='<button aria-label="Compartir cancionero" onclick="shareBook()">'+icon('share')+'<span>Compartir</span></button>'
 document.addEventListener('click',e=>{
  let b=e.target.closest('[data-i]')
- if(b){let i=Number(b.dataset.i);saved=saved.includes(i)?saved.filter(x=>x!==i):[...saved,i];persist();b.setAttribute('aria-pressed',saved.includes(i));render()}
+ if(b){let i=Number(b.dataset.i);saved=saved.includes(i)?saved.filter(x=>x!==i):[...saved,i];persist();b.setAttribute('aria-pressed',saved.includes(i));if(i>100){if(!bomb)listBombs()}else render()}
  if(e.target.closest('.row>svg'))e.target.closest('.row').querySelector('a').click()
 })
 const dialog=$('dialog')
@@ -2411,7 +2431,7 @@ function shareBook(){
  let online=location.protocol.startsWith('http'),url=location.href
  let qr=qrcode(0,'M')
  if(online){qr.addData(url);qr.make()}
- $('dialog section').innerHTML='<h2>Compartir '+(online&&id>=0?'canción':'cancionero')+'</h2>'+(online?qr.createImgTag(5,20,'QR')+'<p>Escanea para abrir en tu celular.</p><button class="primary" id="copy">Copiar enlace</button>':'<p>Envía el archivo Parranda.html al grupo. Para ver las letras, ábrelo en un navegador.</p><a class="primary" download="Parranda.html">Guardar cancionero</a>')
+ $('dialog section').innerHTML='<h2>Compartir '+(online&&id===7?(bomb?'bomba':'bombas'):online&&id>=0?'canción':'cancionero')+'</h2>'+(online?qr.createImgTag(5,20,'QR')+'<p>Escanea para abrir en tu celular.</p><button class="primary" id="copy">Copiar enlace</button>':'<p>Envía el archivo Parranda.html al grupo. Para ver las letras, ábrelo en un navegador.</p><a class="primary" download="Parranda.html">Guardar cancionero</a>')
  if(online)$('#copy').onclick=async()=>{try{await navigator.clipboard.writeText(url);$('#copy').textContent='¡Enlace copiado!'}catch{prompt('Copia el enlace',url)}}
  else $('dialog a').href=url.split('#')[0]
  if(navigator.share && online){$('dialog section').insertAdjacentHTML('beforeend','<button id="send">Compartir enlace</button>');$('#send').onclick=()=>navigator.share({url}).catch(()=>{})}
@@ -2425,14 +2445,96 @@ function autoScroll(){
  $('#auto').innerHTML=icon('pause')+' Pausa'
  timer=setInterval(()=>{scrollBy(0,1);if(scrollY+innerHeight>=document.documentElement.scrollHeight-2)stop()},50/rate)
 }
+const {groups,verses,sources}=JSON.parse($('#bombData').textContent)
+let bomb=0, shelfY=0, favoritesOnly=false, results=[]
+const num=n=>String(n).padStart(2,'0')
+const groupOf=n=>Math.floor((n-1)/10)
+const bombHeart=n=>`<button class="bh" data-i="${100+n}" aria-label="Favorita · Bomba ${n}" aria-pressed="${saved.includes(100+n)}">${icon('heart')}</button>`
+const choose=$('#choose'),cards=$('#cards'),filter=$('#filter'),topic=$('#topic')
+topic.innerHTML='<option value="">Todos los temas</option>'+groups.map((g,i)=>`<option value="${i}">${num(i*10+1)}–${i*10+10} · ${g}</option>`).join('')
+function listBombs(){
+ const q=normalize(filter.value)
+ results=[]
+ cards.replaceChildren()
+ groups.forEach((group,i)=>{
+  if(topic.value!==''&&+topic.value!==i)return
+  const grid=document.createElement('div')
+  grid.className='grid'
+  for(let n=10*i+1;n<=10*i+10;n++){
+   const [verse]=verses[n-1]
+   if(favoritesOnly&&!saved.includes(100+n))continue
+   if(!normalize(group+' '+verse).includes(q)&&+q!==n)continue
+   results.push(n)
+   const card=document.createElement('div')
+   card.className='card'
+   card.innerHTML=`<a href="#8/${n}"><b>¡Bomba! · ${num(n)}</b><span></span></a>${bombHeart(n)}`
+   card.querySelector('span').textContent=verse
+   grid.append(card)
+  }
+  if(grid.childElementCount){
+   const h=document.createElement('h3');h.textContent=group
+   cards.append(h,grid)
+  }
+ })
+ $('#random').disabled=!results.length
+ $('#count').textContent=results.length?results.length+' de 50 · Toca una para leerla en grande.':favoritesOnly?'Sin coincidencias. Toca el corazón de una bomba para guardarla.':'No encontramos esa bomba. Prueba otra frase.'
+ $('#liked').setAttribute('aria-pressed',favoritesOnly)
+}
+filter.oninput=topic.onchange=listBombs
+$('#liked').onclick=()=>{favoritesOnly=!favoritesOnly;listBombs()}
+$('#random').onclick=()=>location.hash='8/'+results[Math.floor(Math.random()*results.length)]
+function showBombs(n,returning){
+ bomb=n
+ choose.hidden=!!n
+ if(!n){
+  $('nav').innerHTML=`<a href="#">${icon('back')} Repertorio</a><button onclick="shareBook()">${icon('share')} Compartir</button>`
+  $('#title').textContent='Las bombas'
+  $('.bar').innerHTML='<a href="#7">‹ Canción 7</a><b>8 / 14</b><a href="#9">Canción 9 ›</a>'
+  listBombs()
+  scrollTo(0,returning?shelfY:0)
+  return
+ }
+ const [verse,refs]=verses[n-1]
+ $('nav a').href='#8'
+ $('nav a').innerHTML=icon('back')+' Bombas'
+ $('nav [data-i]').outerHTML=bombHeart(n)
+ $('#title').textContent='¡Bomba! · '+num(n)
+ $('#lyrics').textContent=verse
+ const details=document.createElement('details')
+ details.innerHTML='<summary>Fuentes del PDF</summary>'
+ for(const ref of refs.split('·')){
+  const [label,url]=sources[ref]
+  const link=document.createElement('a')
+  link.textContent=ref+' · '+label;link.href=url;link.target='_blank';link.rel='noopener noreferrer'
+  details.append(link)
+ }
+ $('#lyrics').append(details)
+ font(0)
+ const seq=results.includes(n)?results:verses.map((_,i)=>i+1)
+ const k=seq.indexOf(n)
+ $('.bar').innerHTML=`<a href="#8/${seq[(k+seq.length-1)%seq.length]}" aria-label="Bomba anterior">${icon('back')}</a><a href="#8" class="primary">Escoger otra</a><a href="#8/${seq[(k+1)%seq.length]}" aria-label="Bomba siguiente">${icon('next')}</a>`
+ scrollTo(0,0)
+}
+
+$('#choose label').insertAdjacentHTML('afterbegin',icon('search'))
+$('#liked').insertAdjacentHTML('afterbegin',icon('heart'))
 function route(){
  stop()
- let next=Number(location.hash.slice(1))-1
+
+ const match=location.hash.match(/^#8\/(\d{1,2})$/)
+ const n=match&&verses[+match[1]-1]?+match[1]:0
+ const returning=id===7&&bomb>0
+ if(id===7&&!bomb)shelfY=scrollY
+ let next=match?7:Number(location.hash.slice(1))-1
+ choose.hidden=true
+ $('#lyrics').hidden=next===7&&!n
+ $('article').classList.toggle('readBomb',!!n)
  if(id<0&&songs[next])originY=scrollY
  id=songs[next]?next:-1
  $('header').hidden=$('main').hidden=id>=0;$('article').hidden=id<0
  if(id<0){render();scrollTo(0,originY);return}
  $('nav').innerHTML=`<a href="#">${icon('back')} Lista</a><button onclick="font(-2)" aria-label="Reducir letra">A−</button><button onclick="font(2)" aria-label="Agrandar letra">A+</button>${heart(id)}<button onclick="shareBook()" aria-label="Compartir">${icon('share')}</button>`
+ if(id===7)return showBombs(n,returning)
  $('#title').textContent=songs[id][0]
  $('#lyrics').textContent=songs[id][1]||'¡Bomba!\n\nEs tu turno de improvisar.'
  $('#lyrics').innerHTML=$('#lyrics').innerHTML.replace(/^Coro$/gm,'<strong>Coro</strong>')

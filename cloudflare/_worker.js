@@ -1,6 +1,9 @@
 // Cloudflare Pages advanced mode. Only serve the self-contained songbook.
 // Never forward the visitor's query string, headers or cookies to GitHub.
-const source = "https://raw.githubusercontent.com/alvinasael/alvinasael/gh-pages/index.html";
+const sources = [
+  "https://alvinasael.github.io/alvinasael/",
+  "https://raw.githubusercontent.com/alvinasael/alvinasael/gh-pages/index.html"
+];
 
 export default {
   async fetch(request, env) {
@@ -14,18 +17,27 @@ export default {
 
     let html;
     let version = "github";
-    try {
-      const response = await fetch(source, {
-        redirect: "error",
-        signal: AbortSignal.timeout(4500),
-        cf: { cacheTtl: 0 }
-      });
-      if (!response.ok) throw new Error("GitHub unavailable");
-      html = await response.text();
-      if (!html.includes('<script id="data"') || !html.includes("</html>")) {
-        throw new Error("Incomplete songbook");
+    for (const source of sources) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 4500);
+      try {
+        const response = await fetch(source, {
+          headers: { "User-Agent": "Parrandas-Borinquen/1.0" },
+          signal: controller.signal
+        });
+        if (!response.ok) continue;
+        const page = await response.text();
+        if (page.includes('<script id="data"') && page.includes('id="bombData"') && page.includes("</html>")) {
+          html = page;
+          break;
+        }
+      } catch {
+        // Try the next source.
+      } finally {
+        clearTimeout(timeout);
       }
-    } catch {
+    }
+    if (!html) {
       // The archive includes a working copy for GitHub outages.
       version = "backup";
       const backup = await env.ASSETS.fetch(new URL("/", url).href);
